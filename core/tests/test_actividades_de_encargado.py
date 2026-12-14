@@ -13,11 +13,17 @@ from django.core.management import call_command
 from ..models import Actividad, Material, Rol, SST, SSTSuministro, Suministro, Usuario
 from .base import BaseAPITestCase
 
+CONEXIONES_EMERGENCIA = ("Conexiones aereas por emergencia",
+                         "Conexiones subterraneas por emergencia")
+
 
 class ActividadesDeEncargadoTests(BaseAPITestCase):
 
     def setUp(self):
         super().setUp()
+        # La migración 0044 deja dos actividades en la base: se sacan para
+        # que estas pruebas vean solo las que arman ellas.
+        Actividad.objects.filter(nombre__in=CONEXIONES_EMERGENCIA).delete()
         self.rol_coordinador = Rol.objects.create(
             id_rol=Rol.COORDINADOR, descripcion="Coordinador")
         self.rol_encargado = Rol.objects.create(
@@ -177,3 +183,22 @@ class ActividadesDeEncargadoTests(BaseAPITestCase):
         call_command("configurar_reforzamiento", stdout=io.StringIO())
         self.assertEqual(Material.objects.get(matricula="CEMENTO-425").precio,
                          Decimal("28.50"))
+
+
+class ConexionesPorEmergenciaTests(BaseAPITestCase):
+
+    def test_la_migracion_las_crea_de_encargado(self):
+        # Las crea la migración 0044: ya están en la base de prueba.
+        for nombre in CONEXIONES_EMERGENCIA:
+            self.assertTrue(Actividad.objects.get(nombre=nombre).de_encargado)
+
+    def test_la_migracion_crea_las_partidas_de_emergencia(self):
+        from ..models import ManoDeObra
+        acometida = ManoDeObra.objects.get(partida="*070804")
+        self.assertEqual(acometida.precio, Decimal("556.27"))
+        self.assertEqual(acometida.ambito, "sst")
+        self.assertEqual(
+            ManoDeObra.objects.filter(partida__in=[
+                "*010010", "*010011", "*070802", "*070804", "*073800",
+                "*073801", "*073802", "*073803", "*076100", "*076400",
+            ]).count(), 10)
