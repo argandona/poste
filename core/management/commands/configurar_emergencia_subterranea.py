@@ -1,0 +1,78 @@
+"""Arma el tipo de trabajo de "Conexiones subterraneas por emergencia".
+
+Lo pidió el usuario el 2026-12-14. Todo sale del plano, con las reglas de la
+app: la acometida (una *070804 cada una, y sus metros de N2XY como material),
+los paños de vereda, piso especial, asfalto y concreto (*073803, *073800,
+*073801, *073802, descontado lo que tengan dentro), el martillo y el grupo
+electrógeno por horas (*010010, *010011) y, si no se ejecutó el trabajo,
+solo el tiempo en el sitio (*076100).
+
+Las partidas las crea la migración 0045 con sus precios; aquí solo se
+cuelgan del tipo. El N2XY que falte en el catálogo nace a PRECIO_DE_PASO;
+el que ya está se deja como está. Es idempotente: lo corre el despliegue.
+"""
+from decimal import Decimal
+
+from django.core.management.base import BaseCommand
+from django.db import transaction
+
+from core.models import (Actividad, ActividadTipoTrabajo, Material,
+                         TipoTrabajo)
+
+from .configurar_cabria import Command as ConfigurarCabria
+
+ACTIVIDAD = "Conexiones subterraneas por emergencia"
+TIPO = "Conexiones subterraneas emergencia"
+
+PRECIO_DE_PASO = Decimal("1.00")
+
+# El N2XY de las acometidas que tiene matrícula. El 3-1x6 y el 3-1x35 no
+# están en el catálogo: se dibujan, pero no descuentan material.
+MATERIALES = {
+    "5031165": "CABLE DE ENERGIA BIPOLAR TIPO N2XY 2 - 1 X 6MM2 0,6 / 1KV",
+    "5031175": "CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 16MM2 0,6 / 1KV",
+    "5031178": "CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 70MM2 0,6 / 1KV",
+    "5031179": "CABLE TRIPOLAR N2XY 3 - 1 X 120MM2 0,6 / 1KV",
+}
+
+CATALOGO = {
+    "materiales": {matricula: 0 for matricula in MATERIALES},
+    "mano_de_obra": {codigo: 0 for codigo in [
+        "*070804",  # acometida subterránea = una por acometida del plano
+        "*073803",  # vereda = m² de sus paños, menos descuentos
+        "*073800",  # piso especial o grass = m² de sus paños
+        "*073801",  # pista de asfalto = m² de sus paños
+        "*073802",  # pista de concreto = m² de sus paños
+        "*010010",  # martillo demoledor = horas
+        "*010011",  # grupo electrógeno = horas
+        "*076100",  # no se ejecutó: horas en el sitio
+    ]},
+}
+
+
+class Command(BaseCommand):
+    help = f"Arma «{TIPO}» en la actividad {ACTIVIDAD}."
+
+    @transaction.atomic
+    def handle(self, *args, **options):
+        actividad = Actividad.objects.filter(nombre=ACTIVIDAD).first()
+        if actividad is None:
+            self.stdout.write(f"{ACTIVIDAD}: no existe; se omite.")
+            return
+        for matricula, descripcion in MATERIALES.items():
+            _, nuevo = Material.objects.get_or_create(
+                matricula=matricula,
+                defaults={"descripcion": descripcion,
+                          "precio": PRECIO_DE_PASO})
+            if nuevo:
+                self.stdout.write(
+                    f"  Material creado a {PRECIO_DE_PASO}: {matricula}")
+        tipo, creado = TipoTrabajo.objects.get_or_create(nombre=TIPO)
+        if creado:
+            self.stdout.write(f"  Tipo de trabajo creado: «{TIPO}».")
+        ConfigurarCabria(stdout=self.stdout, stderr=self.stderr)._catalogo(
+            tipo, CATALOGO)
+        _, vinculado = ActividadTipoTrabajo.objects.get_or_create(
+            actividad=actividad, tipo_trabajo=tipo)
+        if vinculado:
+            self.stdout.write(f"  + {TIPO}")

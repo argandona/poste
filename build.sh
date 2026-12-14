@@ -28,6 +28,9 @@ python manage.py configurar_partidas_de_sst
 python manage.py configurar_reforzamiento
 # Calidad de producto: obra de varios días, con parte diario.
 python manage.py configurar_calidad_producto
+# Conexiones subterráneas por emergencia: su tipo de trabajo, todo desde el
+# plano.
+python manage.py configurar_emergencia_subterranea
 # Roles de la cuadrilla y el catálogo inicial de EPP.
 python manage.py configurar_epp
 # El rol Chofer: kilometraje y combustible de los camiones.

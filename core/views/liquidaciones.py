@@ -587,11 +587,9 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
 
         El cuaderno de obra de la SST en PDF, redactado con lo liquidado y lo
         dibujado en el plano. El número se le da la primera vez y se conserva."""
-        from django.db import IntegrityError
         from django.http import HttpResponse
 
         from ..cuaderno_obra import generar_pdf_cuaderno, lineas_del_cuaderno
-        from ..models import CuadernoObra
 
         sst, datos = self._sst_liquidada(request)
         codigo = sst.codigo or sst.sst
@@ -610,6 +608,29 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
                 f'attachment; filename="cuaderno_obra_{codigo}.pdf"')
             return resp
 
+        cuaderno = self._cuaderno_de(sst, codigo)
+
+        pdf = generar_pdf_cuaderno({
+            'numero': f'{cuaderno.numero:06d}',
+            'sst': codigo,
+            'direccion': sst.distrito,
+            'distrito': sst.distrito,
+            'fecha': sst.fecha_ejecucion.strftime('%d/%m/%Y') if sst.fecha_ejecucion else '',
+            'hora': sst.hora_ejecucion.strftime('%H:%M') if sst.hora_ejecucion else '',
+            'encargado': datos.capataz,
+        }, lineas_del_cuaderno(datos))
+        resp = HttpResponse(pdf, content_type='application/pdf')
+        resp['Content-Disposition'] = f'attachment; filename="cuaderno_obra_{codigo}.pdf"'
+        return resp
+
+    @staticmethod
+    def _cuaderno_de(sst, codigo):
+        """El número del cuaderno de la SST: se le da la primera vez que se
+        pide y se conserva. El reporte de emergencia lleva el mismo."""
+        from django.db import IntegrityError
+
+        from ..models import CuadernoObra
+
         cuaderno = CuadernoObra.objects.filter(
             empresa_id=sst.empresa_id, sst_codigo=codigo).first()
         while cuaderno is None:
@@ -624,18 +645,96 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
                 # Otro lo generó a la vez: se toma el suyo o el número siguiente.
                 cuaderno = CuadernoObra.objects.filter(
                     empresa_id=sst.empresa_id, sst_codigo=codigo).first()
+        return cuaderno
 
-        pdf = generar_pdf_cuaderno({
-            'numero': f'{cuaderno.numero:06d}',
-            'sst': codigo,
-            'direccion': sst.distrito,
-            'distrito': sst.distrito,
-            'fecha': sst.fecha_ejecucion.strftime('%d/%m/%Y') if sst.fecha_ejecucion else '',
-            'hora': sst.hora_ejecucion.strftime('%H:%M') if sst.hora_ejecucion else '',
-            'encargado': datos.capataz,
-        }, lineas_del_cuaderno(datos))
+    @action(detail=False, methods=['get'])
+    def reporte_emergencia(self, request):
+        """GET /api/liquidaciones/reporte_emergencia/?sst=<codigo>
+
+        El reporte de campo para trabajos de emergencia, en PDF con el logo
+        de Encossa. Solo para las actividades de emergencia."""
+        from django.http import HttpResponse
+
+        from ..models import IPCSST
+        from ..reporte_emergencia import (datos_del_reporte, es_emergencia,
+                                          generar_pdf_emergencia)
+
+        sst, datos = self._sst_liquidada(request)
+        codigo = sst.codigo or sst.sst
+        if not es_emergencia(sst):
+            raise ErrorNegocio(
+                f'La SST {codigo} no es de emergencia: no lleva este reporte.')
+        cuaderno = self._cuaderno_de(sst, codigo)
+        ipc = (IPCSST.objects.filter(sst=sst).order_by('-ipc__fecha')
+               .values_list('ipc_id', flat=True).first())
+        ultima = (LiquidacionSuministro.objects
+                  .filter(models.Q(suministro__sst_suministros__sst=sst)
+                          | models.Q(sst_externo=codigo))
+                  .select_related('usuario').order_by('-id_liquidacion').first())
+        camion = (UsuarioCamion.camion_activo_de_usuario(
+            ultima.usuario, sst.fecha_ejecucion) if ultima else None)
+        pdf = generar_pdf_emergencia(datos_del_reporte(
+            sst, datos, numero_reporte=f'{cuaderno.numero:06d}',
+            ipc=str(ipc or ''), unidad=camion.placa if camion else ''))
         resp = HttpResponse(pdf, content_type='application/pdf')
-        resp['Content-Disposition'] = f'attachment; filename="cuaderno_obra_{codigo}.pdf"'
+        resp['Content-Disposition'] = (
+            f'attachment; filename="reporte_emergencia_{codigo}.pdf"')
+        return resp
+
+    @action(detail=False, methods=['get'])
+    def reporte_veredas(self, request):
+        """GET /api/liquidaciones/reporte_veredas/?desde=AAAA-MM-DD&hasta=AAAA-MM-DD
+
+        Cada paño de vereda (y piso, pista, asfalto, grass) reparado en las
+        SST ejecutadas entre esas fechas, con la SST, la fecha y las medidas.
+        Sin fechas, el mes en curso. Quien liquida ve solo sus SST; quien
+        revisa, las de su empresa (el SuperAdmin, todas)."""
+        import datetime
+
+        from django.http import HttpResponse
+
+        from ..models import ROLES_QUE_VEN_TODAS
+        from ..reporte_veredas import generar_excel_veredas, reunir_veredas
+
+        actor = (Usuario.objects.select_related('rol')
+                 .filter(pk=request.user.id_usuario).first())
+        if actor is None:
+            raise PermissionDenied('Sin sesión.')
+
+        def fecha(nombre, defecto):
+            valor = (request.query_params.get(nombre) or '').strip()
+            if not valor:
+                return defecto
+            try:
+                return datetime.date.fromisoformat(valor)
+            except ValueError:
+                raise ErrorNegocio(f'La fecha "{valor}" no es válida (AAAA-MM-DD).')
+
+        hoy = datetime.date.today()
+        desde = fecha('desde', hoy.replace(day=1))
+        hasta = fecha('hasta', hoy)
+        if desde > hasta:
+            raise ErrorNegocio('La fecha "desde" es posterior a "hasta".')
+
+        ssts = (SST.objects.filter(fecha_ejecucion__range=(desde, hasta))
+                .select_related('actividad')
+                .order_by('fecha_ejecucion', 'codigo'))
+        if not actor.es_superadmin() and actor.empresa_id:
+            ssts = ssts.filter(empresa_id=actor.empresa_id)
+        if not (actor.roles & ROLES_QUE_VEN_TODAS):
+            suyas = LiquidacionSuministro.objects.filter(usuario=actor)
+            ssts = ssts.filter(
+                models.Q(sst_suministros__suministro__liquidaciones__in=suyas)
+                | models.Q(codigo__in=suyas.values('sst_externo'))).distinct()
+
+        titulo = (f'SST ejecutadas del {desde.strftime("%d/%m/%Y")} al '
+                  f'{hasta.strftime("%d/%m/%Y")}')
+        contenido = generar_excel_veredas(reunir_veredas(ssts), titulo)
+        resp = HttpResponse(
+            contenido,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        resp['Content-Disposition'] = (
+            f'attachment; filename="veredas_{desde.isoformat()}_{hasta.isoformat()}.xlsx"')
         return resp
 
     @action(detail=False, methods=['get'])
