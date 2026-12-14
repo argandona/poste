@@ -8,7 +8,7 @@ electrógeno por horas (*010010, *010011) y, si no se ejecutó el trabajo,
 solo el tiempo en el sitio (*076100).
 
 Las partidas las crea la migración 0045 con sus precios; aquí solo se
-cuelgan del tipo. El N2XY que falte en el catálogo nace a PRECIO_DE_PASO;
+cuelgan del tipo. El N2XY que falte en el catálogo nace con su costo IND;
 el que ya está se deja como está. Es idempotente: lo corre el despliegue.
 """
 from decimal import Decimal
@@ -24,15 +24,22 @@ from .configurar_cabria import Command as ConfigurarCabria
 ACTIVIDAD = "Conexiones subterraneas por emergencia"
 TIPO = "Conexiones subterraneas emergencia"
 
-PRECIO_DE_PASO = Decimal("1.00")
-
-# El N2XY de las acometidas que tiene matrícula. El 3-1x6 y el 3-1x35 no
-# están en el catálogo: se dibujan, pero no descuentan material.
+# El N2XY de las acometidas, con el costo IND de la lista que pasó el
+# usuario el 2026-12-14. El precio solo se usa para crear el que falte: el
+# que ya está en el catálogo se deja como está.
 MATERIALES = {
-    "5031165": "CABLE DE ENERGIA BIPOLAR TIPO N2XY 2 - 1 X 6MM2 0,6 / 1KV",
-    "5031175": "CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 16MM2 0,6 / 1KV",
-    "5031178": "CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 70MM2 0,6 / 1KV",
-    "5031179": "CABLE TRIPOLAR N2XY 3 - 1 X 120MM2 0,6 / 1KV",
+    "5031165": ("CABLE DE ENERGIA BIPOLAR TIPO N2XY 2 - 1 X 6MM2 0,6 / 1KV",
+                Decimal("6.55")),
+    "5031172": ("CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 6MM2 0,6 / 1KV",
+                Decimal("10.18")),
+    "5031175": ("CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 16MM2 0,6 / 1KV",
+                Decimal("23.36")),
+    "5031177": ("CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 35MM2 0,6 / 1KV",
+                Decimal("51.54")),
+    "5031178": ("CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 70MM2 0,6 / 1KV",
+                Decimal("97.17")),
+    "5031179": ("CABLE TRIPOLAR N2XY 3 - 1 X 120MM2 0,6 / 1KV",
+                Decimal("171.86")),
 }
 
 CATALOGO = {
@@ -59,14 +66,12 @@ class Command(BaseCommand):
         if actividad is None:
             self.stdout.write(f"{ACTIVIDAD}: no existe; se omite.")
             return
-        for matricula, descripcion in MATERIALES.items():
+        for matricula, (descripcion, precio) in MATERIALES.items():
             _, nuevo = Material.objects.get_or_create(
                 matricula=matricula,
-                defaults={"descripcion": descripcion,
-                          "precio": PRECIO_DE_PASO})
+                defaults={"descripcion": descripcion, "precio": precio})
             if nuevo:
-                self.stdout.write(
-                    f"  Material creado a {PRECIO_DE_PASO}: {matricula}")
+                self.stdout.write(f"  Material creado a {precio}: {matricula}")
         tipo, creado = TipoTrabajo.objects.get_or_create(nombre=TIPO)
         if creado:
             self.stdout.write(f"  Tipo de trabajo creado: «{TIPO}».")

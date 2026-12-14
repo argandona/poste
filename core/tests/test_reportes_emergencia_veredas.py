@@ -41,8 +41,14 @@ class PanosDeLaSstTests(SimpleTestCase):
             [{'tipo': 'vereda', 'largo': 1, 'ancho': 1.2, 'espesor': 10},
              {'tipo': 'vereda', 'largo': 2, 'ancho': 1, 'pano': 'asfalto'},
              {'tipo': 'cable', 'metros': 4}], [])
-        self.assertEqual(panos, [('Vereda', 10.0, 1.0, 1.2),
-                                 ('Asfalto', None, 2.0, 1.0)])
+        self.assertEqual(panos, [('Vereda', 10.0, 1.0, 1.2, 0.0),
+                                 ('Asfalto', None, 2.0, 1.0, 0.0)])
+
+    def test_el_pano_de_emergencia_descuenta_lo_que_tiene_dentro(self):
+        panos = panos_de_la_sst(
+            [{'tipo': 'vereda', 'largo': 2, 'ancho': 1.5, 'espesor': 0,
+              'descuentos': {'poste_concreto': 2, 'tapa_agua': 1}}], [])
+        self.assertEqual(panos, [('Vereda', None, 2.0, 1.5, 0.18)])
 
     def test_sin_medidas_no_se_reporta(self):
         self.assertEqual(panos_de_la_sst(
@@ -52,10 +58,22 @@ class PanosDeLaSstTests(SimpleTestCase):
         liq = LiquidacionSuministro(medidas={'panos': {
             'vereda_20': [[1.5, 1]], 'grass': [[2, 2]]}})
         self.assertEqual(panos_de_la_sst([], [liq]),
-                         [('Vereda', 20, 1.5, 1.0), ('Grass', None, 2.0, 2.0)])
+                         [('Vereda', 20, 1.5, 1.0, 0.0),
+                          ('Grass', None, 2.0, 2.0, 0.0)])
 
 
 class DatosDelReporteTests(SimpleTestCase):
+
+    def test_el_pano_resta_lo_que_tiene_dentro(self):
+        sst = SST(codigo='3917129', distrito='SURCO')
+        d = datos_del_reporte(sst, Liquidado(
+            elementos_plano=[{'tipo': 'vereda', 'largo': 2, 'ancho': 1.5,
+                              'espesor': 0,
+                              'descuentos': {'poste_concreto': 2,
+                                             'tapa_agua': 1}}],
+            actividad='Conexiones subterraneas por emergencia'))
+        self.assertIn('Se reparó vereda: 2 x 1.5 - 0.18 = 2.82 m²',
+                      d['trabajos'])
 
     def test_llena_trabajos_materiales_y_cables(self):
         sst = SST(codigo='3917129', distrito='SURCO',
@@ -158,11 +176,13 @@ class DescargasTests(BaseAPITestCase):
         self.liquidar()
         filas = self.veredas(self.capataz, desde='2026-12-01', hasta='2026-12-31')
         self.assertEqual(len(filas), 1)
-        sst, fecha, actividad, distrito, ejecuto, pano, espesor, largo, ancho, area = filas[0]
+        (sst, fecha, actividad, distrito, ejecuto, pano, espesor, largo, ancho,
+         descuento, area) = filas[0]
         self.assertEqual(sst, '3917129')
         self.assertEqual(fecha.date(), date(2026, 12, 10))
         self.assertEqual((pano, espesor, largo, ancho), ('Vereda', 10, 1, 1.2))
-        self.assertEqual(area, '=H5*I5')
+        self.assertEqual(descuento, 0)
+        self.assertEqual(area, '=MAX(H5*I5-J5,0)')
         self.assertEqual(ejecuto, 'Capataz Uno')
 
     def test_fuera_de_las_fechas_no_sale(self):

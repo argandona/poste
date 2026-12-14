@@ -33,10 +33,29 @@ _MEDIDOS = {
     'grass': ('Grass', None),
 }
 
+# Lo que queda dentro de un paño de emergencia y no se repara: m² que
+# descuenta cada uno. Es la misma tabla que `kDescuentosDePano` de la app.
+DESCUENTOS_DE_PANO = {
+    'poste_concreto': 0.05, 'poste_fierro': 0.03, 'tapa_agua': 0.08,
+    'tapa_desague': 0.23, 'murete_fibra': 0.03, 'tapa_pat': 0.12,
+}
+
+
+def descuento_del_pano(elemento):
+    """Metros cuadrados que no se reparan en un paño del plano: cuántos de
+    cada cosa tiene dentro por lo que descuenta cada una."""
+    descuentos = elemento.get('descuentos') or {}
+    if not isinstance(descuentos, dict):
+        return 0.0
+    total = sum(_num(n) * DESCUENTOS_DE_PANO.get(clave, 0)
+                for clave, n in descuentos.items())
+    return round(total, 4)
+
+
 COLUMNAS = [
     ('SST', 12), ('Fecha', 11), ('Actividad', 34), ('Distrito', 18),
     ('Ejecutó', 24), ('Paño', 14), ('Espesor (cm)', 12), ('Largo (m)', 10),
-    ('Ancho (m)', 10), ('Área (m²)', 10),
+    ('Ancho (m)', 10), ('Descuento (m²)', 11), ('Área (m²)', 10),
 ]
 
 
@@ -49,8 +68,10 @@ def _num(valor):
 
 def panos_de_la_sst(elementos_plano, liquidaciones):
     """Los paños de una SST: los del plano primero, después los medidos al
-    liquidar. Cada uno es (paño, espesor, largo, ancho). Se saltan los que no
-    tienen medida: sin largo y ancho no hay vereda que reportar."""
+    liquidar. Cada uno es (paño, espesor, largo, ancho, descuento), con el
+    descuento en m² por lo que el paño tiene dentro (solo en emergencia). Se
+    saltan los que no tienen medida: sin largo y ancho no hay vereda que
+    reportar."""
     panos = []
     for e in elementos_plano or []:
         if e.get('tipo') != 'vereda':
@@ -60,7 +81,8 @@ def panos_de_la_sst(elementos_plano, liquidaciones):
             continue
         que = _DEL_PLANO.get(e.get('pano') or 'vereda', 'Vereda')
         espesor = e.get('espesor') if que == 'Vereda' else None
-        panos.append((que, _num(espesor) if espesor else None, largo, ancho))
+        panos.append((que, _num(espesor) if espesor else None, largo, ancho,
+                      descuento_del_pano(e)))
     for liq in liquidaciones:
         for clave, filas in ((liq.medidas or {}).get('panos') or {}).items():
             que, espesor = _MEDIDOS.get(clave, (clave.replace('_', ' ').capitalize(), None))
@@ -69,7 +91,7 @@ def panos_de_la_sst(elementos_plano, liquidaciones):
                     continue
                 largo, ancho = _num(fila[0]), _num(fila[1])
                 if largo > 0 and ancho > 0:
-                    panos.append((que, espesor, largo, ancho))
+                    panos.append((que, espesor, largo, ancho, 0.0))
     return panos
 
 
@@ -93,12 +115,13 @@ def reunir_veredas(ssts):
         if not panos:
             continue
         quien = liquidaciones[-1].usuario.nombre if liquidaciones else ''
-        for que, espesor, largo, ancho in panos:
+        for que, espesor, largo, ancho, descuento in panos:
             filas.append({
                 'sst': codigo, 'fecha': sst.fecha_ejecucion,
                 'actividad': sst.actividad.nombre if sst.actividad_id else '',
                 'distrito': sst.distrito, 'ejecuto': quien, 'pano': que,
                 'espesor': espesor, 'largo': largo, 'ancho': ancho,
+                'descuento': descuento,
             })
     return filas
 
@@ -130,18 +153,19 @@ def generar_excel_veredas(filas, titulo):
         fila += 1
         valores = [f['sst'], f['fecha'], f['actividad'], f['distrito'],
                    f['ejecuto'], f['pano'], f['espesor'], f['largo'],
-                   f['ancho'], f'=H{fila}*I{fila}']
+                   f['ancho'], f.get('descuento') or 0,
+                   f'=MAX(H{fila}*I{fila}-J{fila},0)']
         for col, valor in enumerate(valores, start=1):
             celda = ws.cell(row=fila, column=col, value=valor)
             celda.border = borde
         ws.cell(row=fila, column=2).number_format = 'DD/MM/YYYY'
-        for col in (8, 9, 10):
+        for col in (8, 9, 10, 11):
             ws.cell(row=fila, column=col).number_format = '0.00'
 
     total = fila + 1
-    ws.cell(row=total, column=9, value='Total m²').font = Font(bold=True)
-    celda = ws.cell(row=total, column=10,
-                    value=f'=SUM(J{cab + 1}:J{fila})' if filas else 0)
+    ws.cell(row=total, column=10, value='Total m²').font = Font(bold=True)
+    celda = ws.cell(row=total, column=11,
+                    value=f'=SUM(K{cab + 1}:K{fila})' if filas else 0)
     celda.font = Font(bold=True)
     celda.number_format = '0.00'
 

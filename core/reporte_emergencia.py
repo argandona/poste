@@ -26,6 +26,7 @@ from reportlab.platypus import (Image, Paragraph, SimpleDocTemplate, Spacer,
                                 Table, TableStyle)
 
 from .cuaderno_obra import normalizar, numero
+from .reporte_veredas import descuento_del_pano
 
 LOGO = Path(__file__).resolve().parent / 'data' / 'logo_encossa.png'
 ANCHO = A4[0] - 2.4 * cm
@@ -94,8 +95,12 @@ def _lineas_de_trabajo(liquidado):
         que = _PANOS.get(pano.get('pano') or 'vereda', 'vereda')
         espesor = pano.get('espesor')
         de = f' de {numero(Decimal(str(espesor)))} cm' if espesor and que == 'vereda' else ''
+        # Lo que el paño tiene dentro (postes, tapas, muretes) no se repara.
+        descuento = Decimal(str(descuento_del_pano(pano)))
+        area = max(largo * ancho - descuento, Decimal('0'))
+        menos = f' - {numero(descuento)}' if descuento > 0 else ''
         lineas.append(f'Se reparó {que}{de}: {numero(largo)} x {numero(ancho)}'
-                      f' = {numero(largo * ancho)} m²')
+                      f'{menos} = {numero(area)} m²')
     lineas.extend(liquidado.conexiones)
     return lineas
 

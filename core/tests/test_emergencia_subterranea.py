@@ -22,4 +22,5 @@ class ConfigurarEmergenciaSubterraneaTest(TestCase):
         self.assertEqual(
             set(tipo.materiales.values_list('material__matricula', flat=True)),
             set(CATALOGO['materiales']))
-        self.assertTrue(Material.objects.filter(matricula='5031175').exists())
+        self.assertEqual(
+            str(Material.objects.get(matricula='5031177').precio), '51.54')
