@@ -1,5 +1,7 @@
 """SST: carga, asignación de postes, puntos de trabajo y pendientes de liquidar."""
 from .comun import *  # noqa: F401,F403
+from ..incidencias import (codigo_provisional, es_provisional,
+                           normalizar_incidencia, renombrar_sst)
 
 
 # ── SST ─────────────────────────────────────────────────────────────────────
@@ -616,13 +618,49 @@ class SSTViewSet(viewsets.ModelViewSet):
                          'fecha_ejecucion': fecha, 'ssts_actualizadas': n})
 
     @action(detail=False, methods=['post'])
+    def completar_sst(self, request):
+        """POST /api/ssts/completar_sst/  { sst_codigo, nuevo }
+
+        Le pone su SST a una obra que empezó con la incidencia (código
+        provisional INC<número>), o corrige la SST que se le puso. Cambia el
+        código en el plano, la liquidación, el cuaderno y los demás. Lo hacen
+        el coordinador (o SuperAdmin) y el encargado que tiene la obra."""
+        actor = Usuario.objects.filter(pk=request.user.id_usuario).first()
+        sst_codigo = (request.data.get('sst_codigo') or '').strip()
+        qs = SST.objects.filter(codigo=sst_codigo)
+        if actor and not actor.es_superadmin():
+            qs = qs.filter(empresa_id=actor.empresa_id)
+        sst = qs.first()
+        if sst is None:
+            return Response({'detail': 'No se encontró la obra.'}, status=404)
+        if not sst.incidencia:
+            return Response({'detail': 'Solo las obras que empezaron con una '
+                                       'incidencia completan su SST.'},
+                            status=400)
+        if not (actor and (actor.puede_asignar_sst() or
+                           SSTEncargado.objects.filter(
+                               sst=sst, usuario=actor).exists())):
+            return Response({'detail': 'Solo el coordinador o quien tiene la '
+                                       'obra pueden completar la SST.'},
+                            status=403)
+        renombrar_sst(sst, request.data.get('nuevo'))
+        return Response({'status': 'ok', 'sst': sst.codigo,
+                         'incidencia': sst.incidencia})
+
+    @action(detail=False, methods=['post'])
     def asignar_manual(self, request):
         """POST /api/ssts/asignar_manual/
-        Body: { sst_codigo, numero_suministro, usuario, distrito? }
+        Body: { sst_codigo, numero_suministro, usuario, distrito?, actividad?,
+                incidencia? }
 
         Asignación escribiendo los códigos: crea la SST y/o el poste (suministro)
         si no existen, los enlaza y asigna el poste al capataz indicado, dejándolo
-        como encargado de la SST. Solo Coordinador (o SuperAdmin)."""
+        como encargado de la SST. Solo Coordinador (o SuperAdmin).
+
+        En emergencias llega primero la incidencia: con `incidencia` la SST
+        puede venir vacía, y la obra queda con el código provisional
+        INC<número> hasta que se complete. Si la incidencia ya tiene obra, se
+        usa esa; si además trae la SST, se le completa."""
         actor = Usuario.objects.filter(pk=request.user.id_usuario).first()
         if not actor or not actor.puede_asignar_sst():
             return Response(
@@ -633,10 +671,15 @@ class SSTViewSet(viewsets.ModelViewSet):
         usuario_id = request.data.get('usuario')
         distrito = (request.data.get('distrito') or '').strip()
         actividad_id = request.data.get('actividad')  # opcional
+        incidencia = normalizar_incidencia(request.data.get('incidencia'))
+        if request.data.get('incidencia') and not incidencia:
+            return Response({'detail': 'La incidencia debe tener números.'},
+                            status=400)
 
-        if not sst_codigo or not numero or not usuario_id:
+        if (not sst_codigo and not incidencia) or not numero or not usuario_id:
             return Response(
-                {'detail': 'sst_codigo, numero_suministro y usuario son obligatorios.'},
+                {'detail': 'sst_codigo (o la incidencia), numero_suministro y '
+                           'usuario son obligatorios.'},
                 status=400)
 
         if not actor.empresa_id:
@@ -656,10 +699,33 @@ class SSTViewSet(viewsets.ModelViewSet):
                                        'demás.'}, status=400)
 
         with transaction.atomic():
-            sst, sst_nuevo = SST.objects.get_or_create(
-                empresa_id=actor.empresa_id, codigo=sst_codigo,
-                defaults={'distrito': distrito},
-            )
+            sst = None
+            if incidencia:
+                sst = SST.objects.filter(empresa_id=actor.empresa_id,
+                                         incidencia=incidencia).first()
+            sst_nuevo = False
+            if sst is not None:
+                # La incidencia ya tiene obra: si ahora trae la SST, se le
+                # completa (y se renombra todo lo guardado).
+                if sst_codigo and sst.codigo != sst_codigo:
+                    if not es_provisional(sst.codigo):
+                        raise ErrorNegocio(
+                            f'La incidencia {incidencia} ya es la SST '
+                            f'{sst.codigo}.')
+                    renombrar_sst(sst, sst_codigo)
+            else:
+                sst, sst_nuevo = SST.objects.get_or_create(
+                    empresa_id=actor.empresa_id,
+                    codigo=sst_codigo or codigo_provisional(incidencia),
+                    defaults={'distrito': distrito, 'incidencia': incidencia},
+                )
+                if incidencia and sst.incidencia != incidencia:
+                    if sst.incidencia:
+                        raise ErrorNegocio(
+                            f'La SST {sst.codigo} es de la incidencia '
+                            f'{sst.incidencia}.')
+                    sst.incidencia = incidencia
+                    sst.save(update_fields=['incidencia'])
             # Dentro de esta SST, no en toda la base: el mismo número puede
             # estar en otra SST y ahí es otro registro.
             sum_obj = Suministro.objects.filter(
@@ -694,6 +760,7 @@ class SSTViewSet(viewsets.ModelViewSet):
         return Response({
             'status': 'ok',
             'sst': sst.codigo,
+            'incidencia': sst.incidencia,
             'sst_creada': sst_nuevo,
             'actividad': sst.actividad_id,
             'poste': sum_obj.numero_suministro,

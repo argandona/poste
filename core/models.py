@@ -328,6 +328,10 @@ class SST(models.Model):
     id_sst        = models.AutoField(primary_key=True)
     sst           = models.CharField(max_length=7, blank=True)
     codigo        = models.CharField(max_length=20, blank=True, db_index=True)
+    # Solo en emergencias: la incidencia (INC) con que empieza la orden. Llega
+    # antes que la SST; mientras no hay SST, `codigo` es el provisional
+    # INC<número> (ver core/incidencias.py). Una incidencia es una sola SST.
+    incidencia    = models.CharField(max_length=20, blank=True, db_index=True)
     empresa       = models.ForeignKey(Empresa,   on_delete=models.PROTECT, related_name="ssts")
     distrito      = models.CharField(max_length=100)
     actividad     = models.ForeignKey(Actividad, on_delete=models.PROTECT, related_name="ssts", null=True, blank=True)
@@ -345,6 +349,12 @@ class SST(models.Model):
                                            null=True, blank=True)
     class Meta:
         db_table = "sst"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["empresa", "incidencia"],
+                condition=~models.Q(incidencia=""),
+                name="sst_incidencia_unica_por_empresa"),
+        ]
     def __str__(self):
         return self.sst or self.codigo or f"SST #{self.id_sst}"
 
