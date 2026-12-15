@@ -270,8 +270,17 @@ def fmt_cantidad(valor, signo=False):
     texto = f'{valor:f}'
     return f'+{texto}' if signo and valor > 0 else texto
 
-# El "departamento" del formato de recupero TS-REC-FR-001.
+# El "departamento" del formato de recupero TS-REC-FR-001: Mantenimiento, y
+# EMERGENCIA en las actividades de emergencia (pedido del usuario el
+# 2026-12-15).
 DEPARTAMENTO_DEL_RECUPERO = 'Mantenimiento'
+DEPARTAMENTO_DE_EMERGENCIA = 'EMERGENCIA'
+
+
+def departamento_del_recupero(sst):
+    from ..reporte_emergencia import es_emergencia
+    return (DEPARTAMENTO_DE_EMERGENCIA if es_emergencia(sst)
+            else DEPARTAMENTO_DEL_RECUPERO)
 
 def solo_propios(qs, request, puede_aprobar):
     """Pedidos o devoluciones que le tocan a quien consulta.
