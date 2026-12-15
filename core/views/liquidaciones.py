@@ -314,9 +314,10 @@ class RecuperoViewSet(viewsets.ModelViewSet):
         pdf = generar_pdf_recupero({
             'sst': sst.codigo or sst.sst,
             'fecha': fecha_larga(sst.fecha_ejecucion),
-            # El área de Tecsur que recibe el recupero, no un lugar: siempre
-            # Mantenimiento (pedido del usuario el 2026-09-29).
-            'departamento': DEPARTAMENTO_DEL_RECUPERO,
+            # El área de Tecsur que recibe el recupero, no un lugar:
+            # Mantenimiento (2026-09-29), o EMERGENCIA si la actividad es de
+            # emergencia (2026-12-15).
+            'departamento': departamento_del_recupero(sst),
             'contratista': sst.empresa.nombre if sst.empresa_id else '',
             'reportado_por': actor.nombre if actor else '',
             'capataz': capataz.nombre if capataz else '',
