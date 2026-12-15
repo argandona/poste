@@ -47,3 +47,19 @@ class FormatoRecuperoTests(BaseAPITestCase):
         self.assertEqual(resp.status_code, 200, resp.content[:300])
         self.assertEqual(generar.call_args.args[0]["departamento"],
                          "EMERGENCIA")
+        # No se recuperó nada: sale cruzado con "SIN RECUPERO".
+        self.assertEqual(generar.call_args.args[1], [])
+        self.assertTrue(generar.call_args.kwargs["sin_recupero"])
+
+    def test_fuera_de_emergencia_sin_recuperos_no_se_cruza(self):
+        sst = SST.objects.create(codigo="SST-0003", sst="1111111",
+                                 empresa=self.empresa, distrito="SURCO",
+                                 fecha_ejecucion=date.today())
+        suministro = Suministro.objects.create(numero_suministro="9999999")
+        SSTSuministro.objects.create(sst=sst, suministro=suministro,
+                                     asignado_a=self.capataz)
+        self.auth(self.encargado)
+        with mock.patch("core.pdf_recupero.generar_pdf_recupero",
+                        return_value=b"%PDF") as generar:
+            self.client.get("/api/recuperos/formato_pdf/?sst=SST-0003")
+        self.assertFalse(generar.call_args.kwargs["sin_recupero"])

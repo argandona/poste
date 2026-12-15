@@ -297,6 +297,11 @@ class RecuperoViewSet(viewsets.ModelViewSet):
             'unidad': v['unidad'],
             'cantidad': (f"{v['total']:.2f}".rstrip('0').rstrip('.')),
         } for v in sumados.values()]
+        # En emergencia, si no se recuperó nada, igual que en reforzamiento:
+        # la tabla vacía y cruzada con "SIN RECUPERO" (2026-12-15).
+        from ..reporte_emergencia import es_emergencia
+        if not items and es_emergencia(sst):
+            sin_recupero = True
         if sin_recupero:
             items = []
 
