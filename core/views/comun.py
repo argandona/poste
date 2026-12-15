@@ -108,6 +108,7 @@ def _suministros_asignados_usuario(usuario, fecha_desde=None, fecha_hasta=None):
             'suministro':             s.numero_suministro,
             'numero_suministro':      s.numero_suministro,
             'sst_codigo':             sst.codigo or sst.sst or '',
+            'sst_incidencia':         sst.incidencia,
             'fecha_programada':       fecha_prog,
             'direccion':              s.medidor or '',
             'distrito':   {'nombre_distrito':  s.distrito or sst.distrito or ''},

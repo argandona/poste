@@ -26,6 +26,7 @@ from reportlab.platypus import (Image, Paragraph, SimpleDocTemplate, Spacer,
                                 Table, TableStyle)
 
 from .cuaderno_obra import normalizar, numero
+from .incidencias import es_provisional
 from .reporte_veredas import descuento_del_pano
 
 LOGO = Path(__file__).resolve().parent / 'data' / 'logo_encossa.png'
@@ -117,7 +118,10 @@ def datos_del_reporte(sst, liquidado, numero_reporte='', ipc='', unidad=''):
     } for m in liquidado.materiales]
     return {
         'numero': numero_reporte,
-        'sst': sst.codigo or sst.sst,
+        # Sin SST todavía, el código es el provisional de la incidencia: la
+        # casilla SST queda en blanco y la INC va en la suya.
+        'sst': '' if es_provisional(sst.codigo) else (sst.codigo or sst.sst),
+        'inc': sst.incidencia,
         'fecha': (sst.fecha_ejecucion.strftime('%d/%m/%Y')
                   if sst.fecha_ejecucion else ''),
         'descripcion': liquidado.actividad,
@@ -166,7 +170,7 @@ def _cabecera(d):
 def _encabezado(d):
     n = _neg
     filas = [
-        [_p('SST', n), _p(d['sst']), _p('INC', n), '', _p('FECHA', n), _p(d['fecha']),
+        [_p('SST', n), _p(d['sst']), _p('INC', n), _p(d['inc']), _p('FECHA', n), _p(d['fecha']),
          _p('H. ASIGN.', n), '', _p('H. TERMINO', n), ''],
         [_p('DESCRIPCIÓN', n), _p(d['descripcion']), '', '', '', '',
          _p('H. LLEGADA', n), '', _p('H. RETIRADA', n), ''],

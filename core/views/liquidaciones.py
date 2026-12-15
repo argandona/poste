@@ -823,8 +823,11 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
         hora_por_sst = {}
         # Las obras de varios días: la app entra por sus partes, no por poste.
         obra_por_sst = {}
+        incidencia_por_sst = {}
         for sst in SST.objects.select_related('actividad'):
             clave = sst.codigo or sst.sst
+            if clave and sst.incidencia:
+                incidencia_por_sst[clave] = sst.incidencia
             if clave and sst.actividad_id and sst.actividad.varios_dias:
                 obra_por_sst[clave] = sst.obra_terminada_el is not None
             if clave:
@@ -924,6 +927,7 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
                 })
             resultado.append({
                 'sst': sst_cod, 'actividad': agg['act'],
+                'incidencia': incidencia_por_sst.get(sst_cod, ''),
                 'fecha': fecha_por_sst.get(sst_cod, ''),
                 'hora': hora_por_sst.get(sst_cod, ''),
                 'cambios_poste': str(agg['cambios']),
