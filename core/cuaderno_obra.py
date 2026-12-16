@@ -27,6 +27,12 @@ from .atencion_emergencia import lo_que_cuenta
 CLIENTE = 'TECSUR'
 TEC_TECSUR = 'Eduardo Rabines'
 TEC_LDS = 'Patrick Miranda'
+# En las emergencias no hay técnico de Luz del Sur y el de TECSUR es otro
+# (pedido del usuario, 2026-12-16).
+TEC_TECSUR_EMERGENCIA = 'JUAN RAMOS'
+
+FRASE_CUADERNO = ('Por la presente se informa que la SST se ejecutó según '
+                  'lo detallado:')
 
 # Las únicas partidas que dicen que el poste salió. Poner uno nuevo no basta:
 # en una reforma se instala poste sin retirar el que estaba.
@@ -252,7 +258,7 @@ def lineas_del_cuaderno(d):
     Cada renglón sale de algo que el capataz ya cargó: una partida liquidada,
     un material, un tipo de trabajo marcado o un trazo del plano. Aquí no se
     inventa nada ni se pregunta nada."""
-    lineas = ['Por la presente se informa que la SST se ejecutó según lo detallado:']
+    lineas = [FRASE_CUADERNO]
 
     if len(d.por_poste) > 1:
         # Una reforma: la SST lleva varios postes y cada uno se detalla con su
@@ -518,9 +524,12 @@ def _encabezado(c, datos, pagina, paginas):
     campo('N° SST:', datos['sst'], _X0, y, _X1)
     campo('CLIENTE:', CLIENTE, _X0, y - 24, _X1)
     campo('DIRECCIÓN:', datos['direccion'], _X0, y - 48, _X1)
-    campo('TEC. TECSUR:', TEC_TECSUR, _X0, y - 72, 390)
+    campo('TEC. TECSUR:', datos.get('tec_tecsur', TEC_TECSUR), _X0, y - 72, 390)
     campo('DISTRITO:', datos['distrito'], 400, y - 72, _X1)
-    campo('TEC. LDS:', TEC_LDS, _X0, y - 96, 390)
+    # `tec_lds` en None: no hay técnico de LDS y el renglón no se imprime.
+    tec_lds = datos.get('tec_lds', TEC_LDS)
+    if tec_lds:
+        campo('TEC. LDS:', tec_lds, _X0, y - 96, 390)
     campo('FECHA:', datos['fecha'], 400, y - 96, _X1)
     campo('ENCARGADO:', datos['encargado'], _X0, y - 120, 390)
     campo('HORA:', datos['hora'], 400, y - 120, _X1)
@@ -558,7 +567,8 @@ def _renglones(lineas, c):
 
 
 def generar_pdf_cuaderno(datos, lineas):
-    """`datos`: numero, sst, direccion, distrito, fecha, hora, encargado."""
+    """`datos`: numero, sst, direccion, distrito, fecha, hora, encargado y,
+    si cambian, tec_tecsur y tec_lds (None = sin técnico de LDS)."""
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
     c.setTitle(f'Cuaderno de obra SST {datos["sst"]}')

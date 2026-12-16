@@ -616,7 +616,18 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
 
         cuaderno = self._cuaderno_de(sst, codigo)
 
+        from ..cuaderno_obra import TEC_TECSUR_EMERGENCIA
+        from ..reporte_emergencia import es_emergencia, lineas_de_emergencia
+        # Emergencia: sin técnico de LDS, el de TECSUR es otro y el cuerpo es
+        # el resumen de los trabajos realizados del reporte de campo.
+        emergencia = es_emergencia(sst)
+        tecnicos = ({'tec_tecsur': TEC_TECSUR_EMERGENCIA, 'tec_lds': None}
+                    if emergencia else {})
+        lineas = (lineas_de_emergencia(datos) if emergencia
+                  else lineas_del_cuaderno(datos))
+
         pdf = generar_pdf_cuaderno({
+            **tecnicos,
             'numero': f'{cuaderno.numero:06d}',
             'sst': codigo,
             'direccion': sst.distrito,
@@ -624,7 +635,7 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
             'fecha': sst.fecha_ejecucion.strftime('%d/%m/%Y') if sst.fecha_ejecucion else '',
             'hora': sst.hora_ejecucion.strftime('%H:%M') if sst.hora_ejecucion else '',
             'encargado': datos.capataz,
-        }, lineas_del_cuaderno(datos))
+        }, lineas)
         resp = HttpResponse(pdf, content_type='application/pdf')
         resp['Content-Disposition'] = f'attachment; filename="cuaderno_obra_{codigo}.pdf"'
         return resp
