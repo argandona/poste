@@ -1,6 +1,7 @@
 """Emergencia no ejecutada: viaje indebido o derivado a cuadrilla mayor
 (pedido del 2026-12-16)."""
 from datetime import date
+from decimal import Decimal
 
 from io import StringIO
 
@@ -10,7 +11,7 @@ from django.test import SimpleTestCase, TestCase
 from ..atencion_emergencia import (horas_del_reporte, lo_que_cuenta, motivo,
                                    se_ejecuto)
 from ..cuaderno_obra import Liquidado
-from ..models import (SST, Actividad, StockCamion, TipoTrabajo,
+from ..models import (SST, Actividad, Material, StockCamion, TipoTrabajo,
                       Usuario)
 from ..reporte_emergencia import datos_del_reporte
 from ..reporte_veredas import panos_de_la_sst
@@ -122,7 +123,7 @@ class ConfigurarEmergenciaAereaTest(TestCase):
 
     def test_arma_el_tipo_con_sus_tres_partidas(self):
         from ..management.commands.configurar_emergencia_aerea import (
-            ACTIVIDAD, CATALOGO, TIPO)
+            ACTIVIDAD, CATALOGO, MATERIALES_NUEVOS, TIPO)
         call_command('configurar_emergencia_aerea', stdout=StringIO())
         call_command('configurar_emergencia_aerea', stdout=StringIO())
         actividad = Actividad.objects.get(nombre=ACTIVIDAD)
@@ -132,4 +133,23 @@ class ConfigurarEmergenciaAereaTest(TestCase):
         self.assertEqual(
             set(tipo.partidas.values_list('mano_de_obra__partida', flat=True)),
             set(CATALOGO['mano_de_obra']))
-        self.assertFalse(tipo.materiales.exists())
+        # El concéntrico, sus terminales y la pasta nacen a 1.00 y se
+        # cuelgan del tipo; lo de la caja, si ya está en el catálogo.
+        self.assertTrue(
+            set(MATERIALES_NUEVOS) <= set(tipo.materiales.values_list(
+                'material__matricula', flat=True)))
+        self.assertEqual(
+            Material.objects.get(matricula='5022075').precio, Decimal('1.00'))
+
+    def test_no_pisa_el_precio_ni_la_descripcion_de_lo_que_ya_esta(self):
+        from ..management.commands.configurar_emergencia_aerea import TIPO
+        Material.objects.create(
+            matricula='5022072', descripcion='CONCENTRICO 2X10', precio=3)
+        caja = Material.objects.create(
+            matricula='6933194', descripcion='CAJA', precio=50)
+        call_command('configurar_emergencia_aerea', stdout=StringIO())
+        m = Material.objects.get(matricula='5022072')
+        self.assertEqual((m.descripcion, m.precio),
+                         ('CONCENTRICO 2X10', Decimal('3')))
+        tipo = TipoTrabajo.objects.get(nombre=TIPO)
+        self.assertTrue(tipo.materiales.filter(material=caja).exists())
