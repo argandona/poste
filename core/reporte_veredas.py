@@ -18,6 +18,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+from .atencion_emergencia import lo_que_cuenta
+
 # Lo que dice cada paño del plano.
 _DEL_PLANO = {
     'vereda': 'Vereda', 'afirmado': 'Solo afirmado',
@@ -111,7 +113,9 @@ def reunir_veredas(ssts):
         plano = (PlanoSST.objects.filter(empresa_id=sst.empresa_id,
                                          sst_codigo=codigo).first()
                  if codigo else None)
-        panos = panos_de_la_sst(plano.elementos if plano else [], liquidaciones)
+        # Si la emergencia no se ejecutó, lo dibujado no se reparó.
+        panos = panos_de_la_sst(lo_que_cuenta(plano.elementos if plano else []),
+                                liquidaciones)
         if not panos:
             continue
         quien = liquidaciones[-1].usuario.nombre if liquidaciones else ''

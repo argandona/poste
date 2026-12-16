@@ -301,6 +301,31 @@ class StockCamionViewSet(viewsets.ReadOnlyModelViewSet):
         return r
 
     @action(detail=False, methods=['get'])
+    def del_camion_activo(self, request):
+        """GET /api/stock-camion/del_camion_activo/?usuario=<id>
+
+        Lo que hay en el camión activo del usuario, con saldo mayor a cero: de
+        ahí se descuenta lo que liquida. En una emergencia derivada a una
+        cuadrilla mayor, el material se elige de esta lista. Sin `usuario`,
+        el de quien pregunta; el de otro, quien puede ver datos de otros."""
+        usuario = usuario_consultado(
+            request, lambda a: a.puede_ver_datos_de_otros())
+        camion = UsuarioCamion.camion_activo_de_usuario(usuario)
+        if camion is None:
+            return Response({'camion': None, 'items': []})
+        qs = (StockCamion.objects.filter(camion=camion, cantidad__gt=0)
+              .select_related('material').order_by('material__matricula'))
+        return Response({
+            'camion': camion.placa,
+            'items': [{
+                'material_id': s.material_id,
+                'matricula': s.material.matricula,
+                'descripcion': s.material.descripcion,
+                'cantidad': s.cantidad,
+            } for s in qs],
+        })
+
+    @action(detail=False, methods=['get'])
     def por_camion(self, request):
         """
         GET /api/stock-camion/por_camion/

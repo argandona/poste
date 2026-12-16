@@ -7,7 +7,7 @@ recuadro del croquis y las firmas.
 
 Se llena con lo que ya está en el sistema: la SST, lo liquidado (partidas y
 material), los paños de vereda del plano y el IPC de la SST. Lo que todavía no
-se registra en la app (INC, SED, llave, FNL, las horas de llegada y retirada,
+se registra en la app (INC, SED, llave, FNL,
 los números de los extremos del cable, el vale) sale en blanco para llenarlo a
 mano.
 
@@ -25,6 +25,7 @@ from reportlab.lib.units import cm
 from reportlab.platypus import (Image, Paragraph, SimpleDocTemplate, Spacer,
                                 Table, TableStyle)
 
+from . import atencion_emergencia as atencion
 from .cuaderno_obra import normalizar, numero
 from .incidencias import es_provisional
 from .reporte_veredas import descuento_del_pano
@@ -86,6 +87,13 @@ def _lineas_de_trabajo(liquidado):
     """Lo que se hizo, renglón por renglón: cada partida cobrada con su
     cantidad, cada paño del plano con sus medidas y lo escrito al liquidar."""
     lineas = []
+    elementos = liquidado.elementos_plano
+    m = atencion.motivo(elementos)
+    if m == atencion.INDEBIDO:
+        texto = atencion.comentario(elementos)
+        lineas.append(f'Viaje indebido: {texto}' if texto else 'Viaje indebido')
+    elif m == atencion.DERIVADO:
+        lineas.append('Se avanzó el trabajo y se derivó a una cuadrilla mayor')
     for p in liquidado.partidas:
         lineas.append(f'{p.descripcion} ({numero(p.cantidad)})')
     for pano in liquidado.plano('vereda'):
@@ -116,6 +124,9 @@ def datos_del_reporte(sst, liquidado, numero_reporte='', ipc='', unidad=''):
         'unidad': unidad_del_material(m.descripcion),
         'cantidad': numero(m.cantidad),
     } for m in liquidado.materiales]
+    horas = atencion.horas_del_reporte(liquidado.elementos_plano)
+    if not horas['inicio'] and sst.hora_ejecucion:
+        horas['inicio'] = sst.hora_ejecucion.strftime('%H:%M')
     return {
         'numero': numero_reporte,
         # Sin SST todavía, el código es el provisional de la incidencia: la
@@ -127,8 +138,12 @@ def datos_del_reporte(sst, liquidado, numero_reporte='', ipc='', unidad=''):
         'descripcion': liquidado.actividad,
         'direccion': sst.distrito,
         'suministro': ', '.join(p for p in liquidado.postes if p),
-        'h_inicio': (sst.hora_ejecucion.strftime('%H:%M')
-                     if sst.hora_ejecucion else ''),
+        'h_inicio': horas['inicio'],
+        'h_asignacion': horas['asignacion'],
+        'h_llegada': horas['llegada'],
+        'h_servicio': horas['servicio'],
+        'h_termino': horas['termino'],
+        'h_retirada': horas['retirada'],
         'trabajos': _lineas_de_trabajo(liquidado),
         'materiales': materiales,
         'cables': [m for m in materiales if m['unidad'] == 'M'],
@@ -171,13 +186,13 @@ def _encabezado(d):
     n = _neg
     filas = [
         [_p('SST', n), _p(d['sst']), _p('INC', n), _p(d['inc']), _p('FECHA', n), _p(d['fecha']),
-         _p('H. ASIGN.', n), '', _p('H. TERMINO', n), ''],
+         _p('H. ASIGN.', n), _p(d.get('h_asignacion')), _p('H. TERMINO', n), _p(d.get('h_termino'))],
         [_p('DESCRIPCIÓN', n), _p(d['descripcion']), '', '', '', '',
-         _p('H. LLEGADA', n), '', _p('H. RETIRADA', n), ''],
+         _p('H. LLEGADA', n), _p(d.get('h_llegada')), _p('H. RETIRADA', n), _p(d.get('h_retirada'))],
         [_p('DIRECCIÓN', n), _p(d['direccion']), '', '', '', '',
          _p('H. INICIO', n), _p(d['h_inicio']), _p('PEDIDO MAT.', n), ''],
         [_p('SED', n), '', _p('LLAVE', n), _p('Ap', n), _p('SUMINISTRO', n),
-         _p(d['suministro']), _p('P. EN SERV.', n), '', _p('LLEG. MAT.', n), ''],
+         _p(d['suministro']), _p('P. EN SERV.', n), _p(d.get('h_servicio')), _p('LLEG. MAT.', n), ''],
     ]
     anchos = [2.2, 2.6, 1.3, 1.9, 1.9, 2.6, 1.9, 1.2, 1.9, 1.1]
     escala = ANCHO / (sum(anchos) * cm)

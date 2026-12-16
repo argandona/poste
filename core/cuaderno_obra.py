@@ -22,6 +22,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.pdfgen import canvas
 
+from .atencion_emergencia import lo_que_cuenta
+
 CLIENTE = 'TECSUR'
 TEC_TECSUR = 'Eduardo Rabines'
 TEC_LDS = 'Patrick Miranda'
@@ -232,7 +234,7 @@ def reunir(sst):
         materiales=[i for i in materiales.values() if i.cantidad > 0],
         partidas=[i for i in partidas.values() if i.cantidad > 0],
         recuperos=[i for i in recuperos.values() if i.cantidad > 0],
-        elementos_plano=list(plano.elementos) if plano else [],
+        elementos_plano=lo_que_cuenta(plano.elementos if plano else []),
         postes=[s.numero_suministro for s in suministros],
         tipos=tipos,
         conexiones=conexiones,
