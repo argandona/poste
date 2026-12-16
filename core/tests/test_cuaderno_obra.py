@@ -536,6 +536,60 @@ class DescargasTests(BaseAPITestCase):
         self.assertTrue(r.content.startswith(b'%PDF'))
         self.assertIn('cuaderno_obra_SST-5001.pdf', r['Content-Disposition'])
 
+    def textos_del_cuaderno(self):
+        """Lo que se escribe en el PDF del cuaderno, texto por texto (el PDF
+        sale comprimido y no se puede buscar en los bytes)."""
+        from unittest import mock
+
+        from reportlab.pdfgen.canvas import Canvas
+
+        original = Canvas.drawString
+        textos = []
+
+        def anotar(lienzo, x, y, texto, *args, **kwargs):
+            textos.append(texto)
+            return original(lienzo, x, y, texto, *args, **kwargs)
+
+        with mock.patch.object(Canvas, 'drawString', anotar):
+            r = self.get('/api/liquidaciones/cuaderno_obra/')
+        self.assertEqual(r.status_code, 200)
+        return textos
+
+    def test_el_cuaderno_comun_lleva_los_tecnicos_de_siempre(self):
+        self.liquidar()
+        textos = self.textos_del_cuaderno()
+        self.assertIn('Eduardo Rabines', textos)
+        self.assertIn('TEC. LDS:', textos)
+        self.assertIn('Patrick Miranda', textos)
+
+    def test_en_emergencia_tecsur_es_juan_ramos_y_no_hay_tecnico_de_lds(self):
+        # La actividad ya la crea la migración 0044.
+        self.sst.actividad = Actividad.objects.get(
+            nombre='Conexiones subterraneas por emergencia')
+        self.sst.save()
+        self.liquidar()
+        textos = self.textos_del_cuaderno()
+        self.assertIn('JUAN RAMOS', textos)
+        self.assertNotIn('Eduardo Rabines', textos)
+        self.assertNotIn('TEC. LDS:', textos)
+        self.assertNotIn('Patrick Miranda', textos)
+
+    def test_en_emergencia_el_cuerpo_es_el_resumen_de_trabajos(self):
+        self.sst.actividad = Actividad.objects.get(
+            nombre='Conexiones subterraneas por emergencia')
+        self.sst.save()
+        self.liquidar()
+        textos = self.textos_del_cuaderno()
+        self.assertIn('• Inspección previa (1)', textos)
+        self.assertIn('• Partida nueva (3)', textos)
+        # La redacción de cabria (el poste instalado) no va.
+        self.assertFalse(any('PRFV' in t for t in textos))
+
+    def test_el_cuaderno_comun_sigue_con_la_redaccion_de_cabria(self):
+        self.liquidar()
+        textos = self.textos_del_cuaderno()
+        self.assertTrue(any('PRFV 9/200' in t for t in textos))
+
     def test_sin_liquidacion_no_hay_cuaderno_ni_numero(self):
         r = self.get('/api/liquidaciones/cuaderno_obra/')
         self.assertEqual(r.status_code, 400)

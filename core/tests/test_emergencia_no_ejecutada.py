@@ -88,6 +88,59 @@ class ReporteDeCampoTests(SimpleTestCase):
         self.assertFalse(any('vereda' in t for t in d['trabajos']))
 
 
+    def test_el_tripode_sin_la_cuadrilla_de_inaccesible(self):
+        from ..reporte_emergencia import sin_cuadrilla
+        self.assertEqual(
+            sin_cuadrilla('Instalación de tripode e instalación de escalera '
+                          'embonable con cuadrilla de inaccesible'),
+            'Instalación de tripode e instalación de escalera embonable')
+        self.assertEqual(sin_cuadrilla('Empalme NYY'), 'Empalme NYY')
+
+    # ── Cajas de texto del plano ────────────────────────────────────────────
+
+    def caja(self, texto, y=0, x=0):
+        return {'assetId': 'comentario', 'codigo': texto, 'x': x, 'y': y}
+
+    def test_la_caja_de_texto_va_en_los_trabajos_realizados(self):
+        d = self.reporte([self.caja('Se cambió el empalme   quemado'), VEREDA])
+        self.assertEqual(d['trabajos'][0], 'Se cambió el empalme quemado')
+        self.assertTrue(any('vereda' in t for t in d['trabajos']))
+
+    def test_varias_cajas_de_arriba_abajo(self):
+        d = self.reporte([self.caja('Segundo', y=300),
+                          self.caja('Primero', y=10)])
+        self.assertEqual(d['trabajos'][:2], ['Primero', 'Segundo'])
+
+    def test_el_motivo_del_viaje_indebido_no_se_repite(self):
+        d = self.reporte([indebido('Cliente ausente'),
+                          self.caja('Cliente ausente')])
+        self.assertEqual(d['trabajos'], ['Viaje indebido: Cliente ausente'])
+
+    def test_otra_caja_en_el_viaje_indebido_si_va(self):
+        d = self.reporte([indebido('Cliente ausente'),
+                          self.caja('Cliente ausente'),
+                          self.caja('Se dejó aviso')])
+        self.assertEqual(d['trabajos'], ['Viaje indebido: Cliente ausente',
+                                         'Se dejó aviso'])
+
+    def test_la_caja_vacia_no_suma_renglon(self):
+        d = self.reporte([self.caja('   ')])
+        self.assertEqual(d['trabajos'], [])
+
+    def test_un_texto_largo_se_parte_y_numera_una_vez(self):
+        from ..reporte_emergencia import _renglones_de_trabajo
+        renglones = _renglones_de_trabajo(['palabra ' * 80, 'corto & <b>'])
+        self.assertGreater(len(renglones), 2)
+        self.assertEqual(renglones[0][0], 1)
+        self.assertEqual(renglones[1][0], '')
+        self.assertEqual(renglones[-1], (2, 'corto &amp; &lt;b&gt;'))
+
+    def test_el_pdf_sale_con_un_comentario_largo(self):
+        from ..reporte_emergencia import generar_pdf_emergencia
+        d = self.reporte([self.caja('Se cambió el empalme. ' * 25)])
+        self.assertTrue(generar_pdf_emergencia(d).startswith(b'%PDF'))
+
+
 class StockDelCamionActivoTests(BaseAPITestCase):
 
     URL = '/api/stock-camion/del_camion_activo/'

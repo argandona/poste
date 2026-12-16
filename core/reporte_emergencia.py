@@ -17,6 +17,8 @@ Está partido en dos, como el cuaderno: `datos_del_reporte` arma lo que va en
 cada casilla sin dibujar nada, y `generar_pdf_emergencia` lo pinta.
 """
 import io
+import re
+from xml.sax.saxutils import escape
 from decimal import Decimal
 from pathlib import Path
 
@@ -24,11 +26,12 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
+from reportlab.lib.utils import simpleSplit
 from reportlab.platypus import (Image, Paragraph, SimpleDocTemplate, Spacer,
                                 Table, TableStyle)
 
 from . import atencion_emergencia as atencion
-from .cuaderno_obra import normalizar, numero
+from .cuaderno_obra import FRASE_CUADERNO, normalizar, numero
 from .incidencias import es_provisional
 from .reporte_veredas import descuento_del_pano
 
@@ -102,8 +105,9 @@ def _lineas_de_trabajo(liquidado):
         lineas.append(f'Viaje indebido: {texto}' if texto else 'Viaje indebido')
     elif m == atencion.DERIVADO:
         lineas.append('Se avanzó el trabajo y se derivó a una cuadrilla mayor')
+    lineas.extend(comentarios_del_plano(elementos))
     for p in liquidado.partidas:
-        lineas.append(f'{p.descripcion} ({numero(p.cantidad)})')
+        lineas.append(f'{sin_cuadrilla(p.descripcion)} ({numero(p.cantidad)})')
     for pano in liquidado.plano('vereda'):
         largo = Decimal(str(pano.get('largo') or 0))
         ancho = Decimal(str(pano.get('ancho') or 0))
@@ -120,6 +124,42 @@ def _lineas_de_trabajo(liquidado):
                       f'{menos} = {numero(area)} m²')
     lineas.extend(liquidado.conexiones)
     return lineas
+
+
+# La *076400 del catálogo dice "... con cuadrilla de inaccesible": en la
+# emergencia la hace el encargado, no esa cuadrilla (pedido del usuario,
+# 2026-12-16). En el reporte se quita; el catálogo queda como está.
+_CUADRILLA = re.compile(r'\s*con\s+cuadrilla\s+de\s+inaccesible', re.IGNORECASE)
+
+
+def sin_cuadrilla(descripcion):
+    return _CUADRILLA.sub('', str(descripcion or '')).strip()
+
+
+def comentarios_del_plano(elementos):
+    """Lo escrito en las cajas de texto (figura Comentario) del plano, de
+    arriba abajo: va en la descripción de los trabajos realizados (pedido del
+    usuario, 2026-12-16). El motivo del viaje indebido también es una caja de
+    texto, pero ya va en su propio renglón: no se repite."""
+    motivo = (atencion.comentario(elementos)
+              if atencion.motivo(elementos) == atencion.INDEBIDO else '')
+    cajas = [e for e in elementos or []
+             if isinstance(e, dict) and e.get('assetId') == 'comentario'
+             and str(e.get('codigo') or '').strip()]
+    cajas.sort(key=lambda e: (e.get('y') or 0, e.get('x') or 0))
+    textos = []
+    for e in cajas:
+        texto = ' '.join(str(e['codigo']).split())
+        if texto and texto != ' '.join(motivo.split()):
+            textos.append(texto)
+    return textos
+
+
+def lineas_de_emergencia(liquidado):
+    """El cuerpo del cuaderno de obra de una emergencia: la frase de siempre y
+    el mismo resumen de trabajos realizados del reporte de campo (pedido del
+    usuario, 2026-12-16), no la redacción de cabria."""
+    return [FRASE_CUADERNO] + _lineas_de_trabajo(liquidado)
 
 
 def datos_del_reporte(sst, liquidado, numero_reporte='', ipc='', unidad=''):
@@ -210,11 +250,28 @@ def _encabezado(d):
     ])
 
 
+def _renglones_de_trabajo(lineas):
+    """Cada texto partido en renglones que entren en la casilla, con su número
+    solo en el primero: el renglón tiene alto fijo y un comentario largo se
+    saldría de la grilla."""
+    ancho = ANCHO - 0.9 * cm - 8
+    renglones = []
+    for i, texto in enumerate(lineas, start=1):
+        partes = simpleSplit(str(texto), _base.fontName, _base.fontSize,
+                             ancho) or ['']
+        for k, parte in enumerate(partes):
+            renglones.append((i if k == 0 else '', escape(parte)))
+    return renglones
+
+
 def _trabajos(d):
-    lineas = list(d['trabajos'])
-    lineas += [''] * max(0, RENGLONES_TRABAJOS - len(lineas))
+    renglones = _renglones_de_trabajo(d['trabajos'])
+    siguiente = len(d['trabajos']) + 1
+    while len(renglones) < RENGLONES_TRABAJOS:
+        renglones.append((siguiente, ''))
+        siguiente += 1
     filas = [[_p('IT', _cen_neg), _p('DESCRIPCIÓN DE LOS TRABAJOS REALIZADOS', _cen_neg)]]
-    filas += [[_p(i), _p(texto)] for i, texto in enumerate(lineas, start=1)]
+    filas += [[_p(i), _p(texto)] for i, texto in renglones]
     return _grilla(Table(filas, colWidths=[0.9 * cm, ANCHO - 0.9 * cm],
                          rowHeights=RENGLON))
 
