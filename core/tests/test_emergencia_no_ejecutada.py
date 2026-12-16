@@ -208,6 +208,19 @@ class ConfigurarEmergenciaAereaTest(TestCase):
         self.assertTrue(tipo.materiales.filter(material=caja).exists())
 
 
+class ConectoresEnAereaTest(TestCase):
+
+    def test_la_aerea_lleva_los_conectores_de_la_subterranea(self):
+        from ..management.commands.configurar_emergencia_aerea import CATALOGO
+        from ..management.commands.configurar_emergencia_subterranea import (
+            CONECTORES, EMPALMES)
+        for m in CONECTORES:
+            self.assertIn(m, CATALOGO['materiales'])
+        for m in ('5111215', '5111218', '5111221'):
+            self.assertIn(m, CATALOGO['materiales'])
+            self.assertNotIn(m, EMPALMES)
+
+
 class ConfigurarEmergenciaOtrosTest(TestCase):
 
     def test_otros_en_las_dos_emergencias_sin_catalogo(self):
