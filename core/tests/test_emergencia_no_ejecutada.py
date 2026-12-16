@@ -153,3 +153,19 @@ class ConfigurarEmergenciaAereaTest(TestCase):
                          ('CONCENTRICO 2X10', Decimal('3')))
         tipo = TipoTrabajo.objects.get(nombre=TIPO)
         self.assertTrue(tipo.materiales.filter(material=caja).exists())
+
+
+class ConfigurarEmergenciaOtrosTest(TestCase):
+
+    def test_otros_en_las_dos_emergencias_sin_catalogo(self):
+        from ..management.commands.configurar_emergencia_otros import (
+            ACTIVIDADES, TIPO)
+        call_command('configurar_emergencia_otros', stdout=StringIO())
+        call_command('configurar_emergencia_otros', stdout=StringIO())
+        tipo = TipoTrabajo.objects.get(nombre=TIPO)
+        for nombre in ACTIVIDADES:
+            actividad = Actividad.objects.get(nombre=nombre)
+            self.assertEqual(
+                actividad.tipos_trabajo.filter(tipo_trabajo=tipo).count(), 1)
+        self.assertFalse(tipo.materiales.exists())
+        self.assertFalse(tipo.partidas.exists())
