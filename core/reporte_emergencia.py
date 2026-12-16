@@ -6,7 +6,9 @@ materiales instalados, los cables con sus extremos, las casillas de cierre, el
 recuadro del croquis y las firmas.
 
 Se llena con lo que ya está en el sistema: la SST, lo liquidado (partidas y
-material), los paños de vereda del plano y el IPC de la SST. Lo que todavía no
+material), los paños de vereda del plano y el IPC de la SST. En el recuadro
+del croquis va el plano dibujado: la app lo manda como imagen, porque el
+servidor solo guarda sus elementos y no sabe pintarlos. Lo que todavía no
 se registra en la app (INC, SED, llave, FNL,
 los números de los extremos del cable, el vale) sale en blanco para llenarlo a
 mano.
@@ -40,6 +42,12 @@ RENGLONES_MATERIALES = 13
 # El alto de cada renglón: con esto el formato entra en una sola hoja, como
 # el papel.
 RENGLON = 0.4 * cm
+
+# El recuadro del croquis, donde va el plano.
+ALTO_CROQUIS = 5.3 * cm
+MARGEN_CROQUIS = 0.1 * cm
+# Más que esto no es la foto de un plano.
+MAX_BYTES_PLANO = 15 * 1024 * 1024
 
 TRIPODE = '*076400'
 
@@ -268,14 +276,48 @@ def _cierre(d):
     return _grilla(Table(filas, colWidths=[a * cm * escala for a in anchos]))
 
 
-def _nota_y_croquis():
+def imagen_del_plano(datos):
+    """La imagen del plano que mandó la app, lista para el PDF, o None si
+    no llegó o no es una imagen: el reporte sale igual, con el recuadro en
+    blanco para dibujarlo a mano."""
+    if not datos or len(datos) > MAX_BYTES_PLANO:
+        return None
+    from PIL import Image as Imagen
+    try:
+        with Imagen.open(io.BytesIO(datos)) as im:
+            im.verify()
+            tamano = im.size
+        return datos, tamano
+    except Exception:
+        return None
+
+
+def _croquis(plano):
+    """El plano dentro del recuadro, lo más grande que entre sin
+    deformarse, centrado."""
+    if plano is None:
+        return ''
+    datos, (ancho, alto) = plano
+    caja_ancho = ANCHO - 2 * MARGEN_CROQUIS
+    caja_alto = ALTO_CROQUIS - 2 * MARGEN_CROQUIS
+    escala = min(caja_ancho / ancho, caja_alto / alto)
+    return Image(io.BytesIO(datos), width=ancho * escala,
+                 height=alto * escala)
+
+
+def _nota_y_croquis(plano=None):
     nota = _p('<b>NOTA:</b><br/>ADJUNTAR TODAS LAS GUÍAS DE REMISIÓN DEL MATERIAL '
               'PROPORCIONADO POR TECSUR Y LUZ DEL SUR<br/>LAS FOTOS SON '
               'OBLIGATORIAS EN TODOS LOS CASOS (ANTES, DURANTE Y DESPUÉS).',
               ParagraphStyle('nota', parent=_neg, fontSize=6.5, leading=8))
-    t = Table([[nota], ['']], colWidths=[ANCHO], rowHeights=[None, 5.3 * cm])
+    t = Table([[nota], [_croquis(plano)]], colWidths=[ANCHO],
+              rowHeights=[None, ALTO_CROQUIS])
     t.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 0.5, colors.black),
-                           ('LINEBELOW', (0, 0), (-1, 0), 0.5, colors.black)]))
+                           ('LINEBELOW', (0, 0), (-1, 0), 0.5, colors.black),
+                           ('ALIGN', (0, 1), (0, 1), 'CENTER'),
+                           ('VALIGN', (0, 1), (0, 1), 'MIDDLE'),
+                           ('TOPPADDING', (0, 1), (0, 1), 0),
+                           ('BOTTOMPADDING', (0, 1), (0, 1), 0)]))
     return t
 
 
@@ -294,7 +336,9 @@ def _firmas(d):
     return t
 
 
-def generar_pdf_emergencia(d):
+def generar_pdf_emergencia(d, plano=None):
+    """El PDF del reporte. `plano`, la imagen de `imagen_del_plano`, va en
+    el recuadro del croquis; sin ella el recuadro sale en blanco."""
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=1.2 * cm,
                             rightMargin=1.2 * cm, topMargin=0.9 * cm,
@@ -304,6 +348,6 @@ def generar_pdf_emergencia(d):
     doc.build([
         _cabecera(d), hueco, _encabezado(d), hueco, _trabajos(d), hueco,
         _materiales(d), hueco, _cables(d), hueco, _cierre(d), hueco,
-        _nota_y_croquis(), hueco, _firmas(d),
+        _nota_y_croquis(plano), hueco, _firmas(d),
     ])
     return buffer.getvalue()
