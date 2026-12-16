@@ -31,6 +31,8 @@ python manage.py configurar_calidad_producto
 # Conexiones subterráneas por emergencia: su tipo de trabajo, todo desde el
 # plano.
 python manage.py configurar_emergencia_subterranea
+# Conexiones aéreas por emergencia: por ahora, lo de no ejecutado.
+python manage.py configurar_emergencia_aerea
 # Roles de la cuadrilla y el catálogo inicial de EPP.
 python manage.py configurar_epp
 # El rol Chofer: kilometraje y combustible de los camiones.
