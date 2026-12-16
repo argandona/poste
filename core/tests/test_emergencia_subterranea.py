@@ -9,6 +9,12 @@ from core.management.commands.configurar_emergencia_subterranea import (
 
 
 class ConfigurarEmergenciaSubterraneaTest(TestCase):
+    def test_sin_los_empalmes_aereos(self):
+        from ..management.commands.configurar_emergencia_subterranea import (
+            EMPALMES)
+        for m in ('5111215', '5111218', '5111221'):
+            self.assertNotIn(m, EMPALMES)
+
     def test_lleva_la_cinta_y_los_empalmes_y_conectores_que_sirven(self):
         for matricula, descripcion in [
             ('5114702', 'CINTA SENALIZADORA AMARILLA P.CABLES SUBTERRANEOS'),
