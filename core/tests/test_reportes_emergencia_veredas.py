@@ -145,6 +145,47 @@ class DescargasTests(BaseAPITestCase):
         self.client.get('/api/liquidaciones/cuaderno_obra/', {'sst': '3917129'})
         self.assertEqual(CuadernoObra.objects.filter(sst_codigo='3917129').count(), 1)
 
+    @staticmethod
+    def png(ancho=400, alto=200):
+        from PIL import Image as Imagen
+        salida = io.BytesIO()
+        Imagen.new('RGB', (ancho, alto), 'white').save(salida, 'PNG')
+        return salida.getvalue()
+
+    @staticmethod
+    def imagenes(pdf):
+        return pdf.count(b'/Subtype /Image')
+
+    def test_el_plano_que_manda_la_app_va_en_el_croquis(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.liquidar()
+        self.auth(self.capataz)
+        sin = self.client.get('/api/liquidaciones/reporte_emergencia/',
+                              {'sst': '3917129'})
+        con = self.client.post(
+            '/api/liquidaciones/reporte_emergencia/?sst=3917129',
+            {'plano': SimpleUploadedFile('plano.png', self.png(),
+                                         content_type='image/png')},
+            format='multipart')
+        self.assertEqual(con.status_code, 200)
+        self.assertTrue(con.content.startswith(b'%PDF'))
+        # Una imagen más que sin plano (la otra es el logo).
+        self.assertEqual(self.imagenes(con.content),
+                         self.imagenes(sin.content) + 1)
+
+    def test_si_no_llega_una_imagen_el_croquis_sale_en_blanco(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.liquidar()
+        self.auth(self.capataz)
+        sin = self.client.get('/api/liquidaciones/reporte_emergencia/',
+                              {'sst': '3917129'})
+        r = self.client.post(
+            '/api/liquidaciones/reporte_emergencia/?sst=3917129',
+            {'plano': SimpleUploadedFile('plano.png', b'no soy un png')},
+            format='multipart')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.imagenes(r.content), self.imagenes(sin.content))
+
     def test_una_sst_que_no_es_de_emergencia_no_lleva_reporte(self):
         self.sst.actividad = Actividad.objects.create(nombre='Cambio de poste')
         self.sst.save()

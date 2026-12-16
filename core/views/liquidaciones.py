@@ -653,17 +653,21 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
                     empresa_id=sst.empresa_id, sst_codigo=codigo).first()
         return cuaderno
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=['get', 'post'])
     def reporte_emergencia(self, request):
         """GET /api/liquidaciones/reporte_emergencia/?sst=<codigo>
 
         El reporte de campo para trabajos de emergencia, en PDF con el logo
-        de Encossa. Solo para las actividades de emergencia."""
+        de Encossa. Solo para las actividades de emergencia.
+
+        Por POST, con la imagen del plano en el archivo `plano` (multipart),
+        el plano va en el recuadro del croquis. Por GET sale en blanco."""
         from django.http import HttpResponse
 
         from ..models import IPCSST
         from ..reporte_emergencia import (datos_del_reporte, es_emergencia,
-                                          generar_pdf_emergencia)
+                                          generar_pdf_emergencia,
+                                          imagen_del_plano)
 
         sst, datos = self._sst_liquidada(request)
         codigo = sst.codigo or sst.sst
@@ -679,9 +683,12 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
                   .select_related('usuario').order_by('-id_liquidacion').first())
         camion = (UsuarioCamion.camion_activo_de_usuario(
             ultima.usuario, sst.fecha_ejecucion) if ultima else None)
+        archivo = request.FILES.get('plano')
+        plano = imagen_del_plano(archivo.read() if archivo else None)
         pdf = generar_pdf_emergencia(datos_del_reporte(
             sst, datos, numero_reporte=f'{cuaderno.numero:06d}',
-            ipc=str(ipc or ''), unidad=camion.placa if camion else ''))
+            ipc=str(ipc or ''), unidad=camion.placa if camion else ''),
+            plano=plano)
         resp = HttpResponse(pdf, content_type='application/pdf')
         resp['Content-Disposition'] = (
             f'attachment; filename="reporte_emergencia_{codigo}.pdf"')
