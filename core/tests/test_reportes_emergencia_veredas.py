@@ -259,6 +259,13 @@ class FormatoDelReporteTests(SimpleTestCase):
         self.assertEqual(LOGO.name, 'logo_encossa_sin_leyenda.png')
         self.assertTrue(LOGO.exists())
 
+    def test_los_renglones_son_los_usados_y_uno_libre(self):
+        """Antes eran 13 fijos y el croquis quedaba chico."""
+        from ..reporte_emergencia import RENGLONES_MINIMOS, _renglones
+        self.assertEqual(_renglones(0), RENGLONES_MINIMOS)
+        self.assertEqual(_renglones(1), RENGLONES_MINIMOS)
+        self.assertEqual(_renglones(5), 6)
+
     def test_con_muchos_materiales_y_cables_sale_en_una_hoja(self):
         import re
         from datetime import date
