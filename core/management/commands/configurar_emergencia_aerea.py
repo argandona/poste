@@ -24,8 +24,8 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from core.models import (Actividad, ActividadTipoTrabajo, Material,
-                         TipoTrabajo)
+from core.models import (Actividad, ActividadTipoTrabajo, ManoDeObra,
+                         Material, TipoTrabajo)
 
 from .configurar_cabria import Command as ConfigurarCabria
 from .configurar_emergencia_subterranea import CONECTORES
@@ -74,6 +74,12 @@ TEMPLADORES = [
     "5484222",  # templador de acometida trifásica
 ]
 
+# Partidas que no estaban en el sistema: se crean con su precio y, si ya
+# existen, no se tocan (2026-12-17, la pasó el usuario).
+PARTIDAS_NUEVAS = {
+    "*070900": ("Reposición de cable de comunicación SE Aérea", "834.40"),
+}
+
 CATALOGO = {
     "materiales": {m: 0 for m in [
         *MATERIALES_NUEVOS, *MATERIAL_DE_CAJA, *TEMPLADORES,
@@ -85,6 +91,7 @@ CATALOGO = {
         "*070802",  # acometida aérea = una por acometida del plano
         "*076400",  # trípode y escalera = 1 si se usó (se pregunta)
         "*076100",  # no se ejecutó: horas del reporte
+        "*070900",  # reposición de cable de comunicación SE aérea, a mano
     ]},
 }
 
@@ -106,6 +113,13 @@ class Command(BaseCommand):
             if nuevo:
                 self.stdout.write(
                     f"  Material creado a {PRECIO_DE_PASO}: {matricula}")
+        for partida, (descripcion, precio) in PARTIDAS_NUEVAS.items():
+            _, nueva = ManoDeObra.objects.get_or_create(
+                partida=partida,
+                defaults={"descripcion": descripcion,
+                          "precio": Decimal(precio)})
+            if nueva:
+                self.stdout.write(f"  Partida creada a {precio}: {partida}")
         tipo, creado = TipoTrabajo.objects.get_or_create(nombre=TIPO)
         if creado:
             self.stdout.write(f"  Tipo de trabajo creado: «{TIPO}».")

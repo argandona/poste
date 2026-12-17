@@ -193,6 +193,11 @@ class ConfigurarEmergenciaAereaTest(TestCase):
                 'material__matricula', flat=True)))
         self.assertEqual(
             Material.objects.get(matricula='5022075').precio, Decimal('1.00'))
+        from ..models import ManoDeObra
+        reposicion = ManoDeObra.objects.get(partida='*070900')
+        self.assertEqual(reposicion.precio, Decimal('834.40'))
+        self.assertEqual(reposicion.descripcion,
+                         'Reposición de cable de comunicación SE Aérea')
 
     def test_no_pisa_el_precio_ni_la_descripcion_de_lo_que_ya_esta(self):
         from ..management.commands.configurar_emergencia_aerea import TIPO
