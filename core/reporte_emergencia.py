@@ -163,11 +163,54 @@ def comentarios_del_plano(elementos):
     return textos
 
 
-def lineas_de_emergencia(liquidado):
-    """El cuerpo del cuaderno de obra de una emergencia: la frase de siempre y
-    el mismo resumen de trabajos realizados del reporte de campo (pedido del
-    usuario, 2026-12-16), no la redacción de cabria."""
-    return [FRASE_CUADERNO] + _lineas_de_trabajo(liquidado)
+def _codigos(elementos, es_de):
+    """Los números escritos en las figuras del plano que cumplen `es_de`, sin
+    repetir y en el orden en que se dibujaron."""
+    vistos = []
+    for e in elementos or []:
+        if isinstance(e, dict) and es_de(str(e.get('assetId') or '')):
+            codigo = ' '.join(str(e.get('codigo') or '').split())
+            if codigo and codigo not in vistos:
+                vistos.append(codigo)
+    return vistos
+
+
+def datos_de_la_atencion(sst, liquidado):
+    """La INC, el poste y el suministro (si los hay) y las horas de
+    asignación, inicio, puesta en servicio y retirada: van al comienzo del
+    cuaderno de obra de la emergencia (pedido del usuario, 2026-12-17)."""
+    elementos = liquidado.elementos_plano
+    lineas = []
+    if sst.incidencia:
+        lineas.append(f'INC: {sst.incidencia}')
+    postes = _codigos(elementos, lambda a: a.startswith('poste'))
+    if postes:
+        lineas.append(f'Poste: {", ".join(postes)}')
+    # El suministro del cuadro «SUM» del plano; sin él, el de la SST, como
+    # en la casilla SUMINISTRO del reporte.
+    suministros = (_codigos(elementos, lambda a: a == 'suministro')
+                   or [p for p in liquidado.postes if p])
+    if suministros:
+        lineas.append(f'Suministro: {", ".join(suministros)}')
+    horas = atencion.horas_del_reporte(elementos)
+    if not horas['inicio'] and sst.hora_ejecucion:
+        horas['inicio'] = sst.hora_ejecucion.strftime('%H:%M')
+    partes = [f'{nombre}: {horas[clave]}' for clave, nombre in (
+        ('asignacion', 'H. asignación'), ('inicio', 'H. inicio'),
+        ('servicio', 'Puesta en servicio'), ('retirada', 'H. retirada'))
+        if horas[clave]]
+    if partes:
+        lineas.append(' · '.join(partes))
+    return lineas
+
+
+def lineas_de_emergencia(liquidado, sst=None):
+    """El cuerpo del cuaderno de obra de una emergencia: la frase de siempre,
+    los datos de la atención y el mismo resumen de trabajos realizados del
+    reporte de campo (pedido del usuario, 2026-12-16), no la redacción de
+    cabria."""
+    datos = datos_de_la_atencion(sst, liquidado) if sst is not None else []
+    return [FRASE_CUADERNO] + datos + _lineas_de_trabajo(liquidado)
 
 
 def datos_del_reporte(sst, liquidado, numero_reporte='', ipc='', unidad=''):
@@ -431,13 +474,14 @@ def generar_pdf_emergencia(d, plano=None):
         _materiales(d), hueco, _cables(d), hueco, _cierre(d), hueco,
     ]
     firmas = _firmas(d)
-    # El croquis se lleva lo que quede de la hoja, para que las firmas no se
-    # vayan a otra cuando hay muchos materiales o cables; nunca más que el
-    # recuadro del formato ni menos de MINIMO_CROQUIS.
+    # El croquis se lleva todo lo que quede de la hoja: el plano se ve más
+    # grande (pedido del usuario, 2026-12-17) y las firmas no se van a otra
+    # hoja cuando hay muchos materiales o cables. Nunca menos de
+    # MINIMO_CROQUIS.
     libre = doc.height - sum(
         f.wrap(doc.width, doc.height)[1] for f in [*antes, hueco, firmas])
     # 12 pt del relleno del marco de la página y un poco de holgura.
     libre -= _nota_y_croquis(None, 0).wrap(doc.width, doc.height)[1] + 16
-    alto_croquis = max(MINIMO_CROQUIS, min(ALTO_CROQUIS, libre))
+    alto_croquis = max(MINIMO_CROQUIS, libre)
     doc.build([*antes, _nota_y_croquis(plano, alto_croquis), hueco, firmas])
     return buffer.getvalue()

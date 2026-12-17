@@ -623,7 +623,7 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
         emergencia = es_emergencia(sst)
         tecnicos = ({'tec_tecsur': TEC_TECSUR_EMERGENCIA, 'tec_lds': None}
                     if emergencia else {})
-        lineas = (lineas_de_emergencia(datos) if emergencia
+        lineas = (lineas_de_emergencia(datos, sst) if emergencia
                   else lineas_del_cuaderno(datos))
 
         pdf = generar_pdf_cuaderno({
