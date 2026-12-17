@@ -32,6 +32,7 @@ from reportlab.platypus import (Image, Paragraph, SimpleDocTemplate, Spacer,
 
 from . import atencion_emergencia as atencion
 from .cuaderno_obra import FRASE_CUADERNO, normalizar, numero
+from .rubricas import rubrica_de
 from .incidencias import es_provisional
 from .reporte_veredas import descuento_del_pano
 
@@ -249,6 +250,7 @@ def datos_del_reporte(sst, liquidado, numero_reporte='', ipc='', unidad=''):
         'ipc': ipc,
         'tripode': 'SI' if liquidado.partida(TRIPODE) > 0 else '',
         'capataz': liquidado.capataz,
+        'rubrica': rubrica_de(liquidado.capataz_email),
         'unidad': unidad,
     }
 
@@ -450,7 +452,15 @@ def _firmas(d):
     rotulos = ['TCO TECSUR', 'LIQUIDADOR', 'CAPATAZ', 'CUADRILLA', 'UNIDAD']
     anchos = [3.7, 3.7, 3.7, 3, 2.1]
     escala = ANCHO / (sum(anchos) * cm)
-    t = Table([[_p(x, _cen) for x in nombres], [_p(x, _cen) for x in rotulos]],
+    arriba = [_p(x, _cen) for x in nombres]
+    # La rúbrica de quien liquidó, si tiene, encima de su nombre.
+    if d.get('rubrica'):
+        from .rubricas import medidas
+        ancho, alto = medidas(d['rubrica'], anchos[2] * cm * escala - 8,
+                              0.75 * cm)
+        arriba[2] = [Image(str(d['rubrica']), width=ancho, height=alto),
+                     arriba[2]]
+    t = Table([arriba, [_p(x, _cen) for x in rotulos]],
               colWidths=[a * cm * escala for a in anchos],
               rowHeights=[1.1 * cm, None])
     t.setStyle(TableStyle([

@@ -135,6 +135,7 @@ class Liquidado:
     # Cada uno es otro Liquidado, con lo suyo y sin el plano, que es de la SST.
     por_poste: list = field(default_factory=list)
     capataz: str = ''
+    capataz_email: str = ''                         # para su rúbrica
     actividad: str = ''
 
     def partida(self, codigo):
@@ -246,6 +247,7 @@ def reunir(sst):
         conexiones=conexiones,
         por_poste=por_poste,
         capataz=ultima.usuario.nombre if ultima else '',
+        capataz_email=ultima.usuario.email if ultima else '',
         actividad=sst.actividad.nombre if sst.actividad_id else '',
     )
 
@@ -592,14 +594,20 @@ def generar_pdf_cuaderno(datos, lineas):
             c.setFont(fuente, 10)
             c.drawString(_X0 + _MARGEN, _TOPE_CUADRICULA - (k + 1) * _LADO + 4, texto)
         if ultima:
-            _firma(c, datos['encargado'])
+            _firma(c, datos['encargado'], datos.get('rubrica'))
         c.showPage()
     c.save()
     return buffer.getvalue()
 
 
-def _firma(c, nombre):
+def _firma(c, nombre, rubrica=None):
     centro = (_X0 + _X1) / 2
+    # La rúbrica de quien liquidó, si tiene (core/rubricas.py), sobre la raya.
+    if rubrica:
+        from .rubricas import medidas
+        ancho, alto = medidas(rubrica, 200, 45)
+        c.drawImage(str(rubrica), centro - ancho / 2, 97, width=ancho,
+                    height=alto, mask='auto')
     c.setLineWidth(0.8)
     c.line(centro - 110, 95, centro + 110, 95)
     c.setFont('Helvetica-Bold', 10)
