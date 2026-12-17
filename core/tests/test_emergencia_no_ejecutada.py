@@ -141,6 +141,47 @@ class ReporteDeCampoTests(SimpleTestCase):
         self.assertTrue(generar_pdf_emergencia(d).startswith(b'%PDF'))
 
 
+class CuadernoDeEmergenciaTests(SimpleTestCase):
+    """Lo que va al comienzo del cuaderno de obra de una emergencia."""
+
+    def lineas(self, plano, postes=(), incidencia='INC123456789'):
+        from ..reporte_emergencia import lineas_de_emergencia
+        sst = SST(codigo='3917129', incidencia=incidencia)
+        return lineas_de_emergencia(Liquidado(
+            elementos_plano=list(plano), postes=list(postes)), sst)
+
+    def test_inc_poste_suministro_y_las_cuatro_horas(self):
+        plano = [
+            {'tipo': 'atencion', 'ejecutado': True, 'horas': {
+                'asignacion': '08:00', 'llegada': '08:30', 'inicio': '08:40',
+                'servicio': '09:10', 'termino': '09:20', 'retirada': '09:30'}},
+            {'assetId': 'poste_existente', 'codigo': 'P-123'},
+            {'assetId': 'suministro', 'codigo': '456789'},
+        ]
+        lineas = self.lineas(plano)
+        self.assertEqual(lineas[1:5], [
+            'INC: INC123456789',
+            'Poste: P-123',
+            'Suministro: 456789',
+            'H. asignación: 08:00 · H. inicio: 08:40 · '
+            'Puesta en servicio: 09:10 · H. retirada: 09:30',
+        ])
+
+    def test_sin_poste_ni_suministro_ni_horas_no_van(self):
+        lineas = self.lineas([], incidencia='')
+        self.assertEqual(len(lineas), 1)  # solo la frase
+
+    def test_sin_cuadro_sum_va_el_suministro_de_la_sst(self):
+        lineas = self.lineas([], postes=['P-7788'], incidencia='')
+        self.assertEqual(lineas[1], 'Suministro: P-7788')
+
+    def test_solo_las_horas_que_hay(self):
+        plano = [{'tipo': 'atencion', 'ejecutado': True,
+                  'horas': {'asignacion': '07:15', 'retirada': '10:00'}}]
+        lineas = self.lineas(plano, incidencia='')
+        self.assertEqual(lineas[1], 'H. asignación: 07:15 · H. retirada: 10:00')
+
+
 class StockDelCamionActivoTests(BaseAPITestCase):
 
     URL = '/api/stock-camion/del_camion_activo/'
