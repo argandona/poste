@@ -134,6 +134,7 @@ CATALOGO = {
         "*073802",  # pista de concreto = m² de sus paños
         "*010010",  # martillo demoledor = horas
         "*010011",  # grupo electrógeno = horas
+        "*076400",  # trípode y escalera = 1 si se usó (se pregunta, 2026-12-17)
         "*076100",  # no se ejecutó: horas en el sitio
     ]},
 }
