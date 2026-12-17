@@ -328,53 +328,139 @@ class SSTViewSet(viewsets.ModelViewSet):
         if error:
             return error
 
-        suministro = rel.suministro
-        numero = suministro.numero_suministro
+        actor = Usuario.objects.filter(pk=request.user.id_usuario).first()
+        numero = rel.suministro.numero_suministro
         with transaction.atomic():
-            liquidaciones = list(
-                LiquidacionSuministro.objects
-                .filter(models.Q(suministro=suministro) |
-                        models.Q(suministro_externo=numero,
-                                 sst_externo=sst.codigo or sst.sst))
-                .select_related('usuario', 'tipo_trabajo')
-                .prefetch_related('partidas__mano_de_obra',
-                                  'materiales_consumidos__material'))
-            actor = Usuario.objects.filter(pk=request.user.id_usuario).first()
-            for liq in liquidaciones:
-                CorreccionLiquidacion.objects.create(
-                    suministro=None,
-                    suministro_externo=numero,
-                    sst_externo=sst.codigo or sst.sst or '',
-                    tipo_trabajo=liq.tipo_trabajo,
-                    usuario_anterior=liq.usuario,
-                    usuario=actor or liq.usuario,
-                    fecha_anterior=liq.fecha,
-                    anterior=_retrato_liquidacion(liq),
-                    cambios=f'Se eliminó el punto de trabajo {numero} con '
-                            'toda su liquidación.',
-                )
-            # El material vuelve al camión de quien lo cargó, igual que al
-            # corregir una liquidación.
-            LiquidacionSuministroCreateSerializer._devolver_al_camion(
-                liquidaciones)
-            borradas = len(liquidaciones)
-            for liq in liquidaciones:
-                liq.delete()
-            ConsumoMaterialSuministro.objects.filter(
-                suministro=suministro).delete()
-            recuperados = SuministroRecupero.objects.filter(
-                suministro=suministro).count()
-            SuministroRecupero.objects.filter(suministro=suministro).delete()
-            SuministroTipoTrabajo.objects.filter(suministro=suministro).delete()
-            SuministroManoDeObra.objects.filter(suministro=suministro).delete()
-            rel.delete()
-            # El poste solo se borra si no quedó colgado de otra SST.
-            if not SSTSuministro.objects.filter(suministro=suministro).exists():
-                suministro.delete()
+            borradas, recuperados = self._borrar_punto(
+                sst, rel, actor,
+                f'Se eliminó el punto de trabajo {numero} con toda su '
+                'liquidación.')
         return Response({
             'numero_suministro': numero,
             'liquidaciones_borradas': borradas,
             'recuperos_borrados': recuperados,
+        })
+
+    @staticmethod
+    def _borrar_punto(sst, rel, actor, cambios):
+        """Borra un punto de la SST con todo lo suyo y deja el acta de cada
+        liquidación. El material vuelve al camión. Va dentro de una
+        transacción del que llama. Devuelve (liquidaciones, recuperos)."""
+        from ..serializers import (
+            LiquidacionSuministroCreateSerializer, _retrato_liquidacion,
+        )
+        suministro = rel.suministro
+        numero = suministro.numero_suministro
+        codigo = sst.codigo or sst.sst or ''
+        liquidaciones = list(
+            LiquidacionSuministro.objects
+            .filter(models.Q(suministro=suministro) |
+                    models.Q(suministro_externo=numero, sst_externo=codigo))
+            .select_related('usuario', 'tipo_trabajo')
+            .prefetch_related('partidas__mano_de_obra',
+                              'materiales_consumidos__material'))
+        for liq in liquidaciones:
+            CorreccionLiquidacion.objects.create(
+                suministro=None,
+                suministro_externo=numero,
+                sst_externo=codigo,
+                tipo_trabajo=liq.tipo_trabajo,
+                usuario_anterior=liq.usuario,
+                usuario=actor or liq.usuario,
+                fecha_anterior=liq.fecha,
+                anterior=_retrato_liquidacion(liq),
+                cambios=cambios,
+            )
+        # El material vuelve al camión de quien lo cargó, igual que al
+        # corregir una liquidación.
+        LiquidacionSuministroCreateSerializer._devolver_al_camion(liquidaciones)
+        for liq in liquidaciones:
+            liq.delete()
+        ConsumoMaterialSuministro.objects.filter(suministro=suministro).delete()
+        recuperados = SuministroRecupero.objects.filter(
+            suministro=suministro).count()
+        SuministroRecupero.objects.filter(suministro=suministro).delete()
+        SuministroTipoTrabajo.objects.filter(suministro=suministro).delete()
+        SuministroManoDeObra.objects.filter(suministro=suministro).delete()
+        rel.delete()
+        # El poste solo se borra si no quedó colgado de otra SST. Las actas
+        # viejas que lo nombran se quedan, con su número escrito.
+        if not SSTSuministro.objects.filter(suministro=suministro).exists():
+            CorreccionLiquidacion.objects.filter(suministro=suministro).update(
+                suministro=None, suministro_externo=numero, sst_externo=codigo)
+            suministro.delete()
+        return len(liquidaciones), recuperados
+
+    @action(detail=False, methods=['post'])
+    def eliminar(self, request):
+        """POST /api/ssts/eliminar/  { id_sst } o { sst_codigo }
+
+        Borra la SST entera (pedido del usuario, 2026-12-17, para una
+        emergencia mal cargada): sus puntos con sus liquidaciones —el material
+        vuelve al camión y queda el acta de cada una—, sus recuperos, el plano,
+        el plano proyectado, el número de cuaderno, sus encargados y la SST con
+        su INC. Solo Coordinador y SuperAdmin.
+
+        No se borra si ya tiene IPC, conducción, partes de obra de varios días
+        o un consumo subido: son documentos firmados o de otra área."""
+        from ..models import (ConduccionSST, CuadernoObra, IPCSST, JornadaSST,
+                              PlanoProyecto, PlanoSST, UploadConsumo)
+        actor = Usuario.objects.filter(pk=request.user.id_usuario).first()
+        if not actor or not actor.puede_asignar_sst():
+            return Response({'detail': 'Solo un Coordinador o el SuperAdmin '
+                                       'pueden eliminar una SST.'}, status=403)
+        id_sst = request.data.get('id_sst')
+        codigo = (request.data.get('sst_codigo') or '').strip()
+        qs = qs_empresa(SST.objects.all(), request)
+        sst = (qs.filter(pk=id_sst).first() if id_sst
+               else qs.filter(models.Q(codigo=codigo) | models.Q(sst=codigo))
+               .first() if codigo else None)
+        if sst is None:
+            return Response({'detail': 'No existe esa SST.'}, status=404)
+        codigo = sst.codigo or sst.sst or ''
+        trabas = [nombre for nombre, hay in (
+            ('IPC', IPCSST.objects.filter(sst=sst).exists()),
+            ('conducción', ConduccionSST.objects.filter(sst=sst).exists()),
+            ('partes de obra', JornadaSST.objects.filter(sst=sst).exists()),
+            ('consumo subido', UploadConsumo.objects.filter(sst=sst).exists()),
+        ) if hay]
+        if trabas:
+            raise ErrorNegocio(
+                f'La SST {codigo} no se puede eliminar: ya tiene '
+                + ', '.join(trabas) + '.')
+        with transaction.atomic():
+            liquidaciones = recuperos = 0
+            puntos = list(SSTSuministro.objects.filter(sst=sst)
+                          .select_related('suministro'))
+            antes = [(r.asignado_a_id, r.suministro.numero_suministro)
+                     for r in puntos if r.asignado_a_id]
+            for rel in puntos:
+                n, r = self._borrar_punto(
+                    sst, rel, actor,
+                    f'Se eliminó la SST {codigo} con toda su liquidación.')
+                liquidaciones += n
+                recuperos += r
+            empresa = sst.empresa_id
+            for modelo in (PlanoSST, PlanoProyecto, CuadernoObra):
+                modelo.objects.filter(empresa_id=empresa,
+                                      sst_codigo=codigo).delete()
+            SSTEncargado.objects.filter(sst=sst).delete()
+            id_sst = sst.pk
+            sst.delete()
+        # Avisa a quienes la tenían asignada, como al desasignar. Django deja
+        # el pk en None al borrar: el aviso lleva el que tenía.
+        sst.pk = id_sst
+        from ..avisos_sst import avisar_retiro
+        quitados = {}
+        for usuario_id, numero in antes:
+            quitados.setdefault(usuario_id, []).append(numero)
+        for u in Usuario.objects.filter(pk__in=quitados):
+            avisar_retiro(sst, u, quitados[u.pk], sigue_en_la_sst=False)
+        return Response({
+            'sst': codigo,
+            'puntos_borrados': len(puntos),
+            'liquidaciones_borradas': liquidaciones,
+            'recuperos_borrados': recuperos,
         })
 
     @action(detail=True, methods=['get'])
