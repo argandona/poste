@@ -251,12 +251,14 @@ class ConfigurarEmergenciaAereaTest(TestCase):
 
 class ConectoresEnAereaTest(TestCase):
 
-    def test_la_aerea_lleva_los_conectores_de_la_subterranea(self):
-        from ..management.commands.configurar_emergencia_aerea import CATALOGO
+    def test_la_aerea_sin_los_conectores_de_la_subterranea(self):
+        from ..management.commands.configurar_emergencia_aerea import (
+            CATALOGO, MATERIAL_DE_CAJA)
         from ..management.commands.configurar_emergencia_subterranea import (
             CONECTORES, EMPALMES)
         for m in CONECTORES:
-            self.assertIn(m, CATALOGO['materiales'])
+            if m not in MATERIAL_DE_CAJA:
+                self.assertNotIn(m, CATALOGO['materiales'])
         for m in ('5111215', '5111218', '5111221'):
             self.assertIn(m, CATALOGO['materiales'])
             self.assertNotIn(m, EMPALMES)
