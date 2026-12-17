@@ -626,8 +626,10 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
         lineas = (lineas_de_emergencia(datos, sst) if emergencia
                   else lineas_del_cuaderno(datos))
 
+        from ..rubricas import rubrica_de
         pdf = generar_pdf_cuaderno({
             **tecnicos,
+            'rubrica': rubrica_de(datos.capataz_email),
             'numero': f'{cuaderno.numero:06d}',
             'sst': codigo,
             'direccion': sst.distrito,

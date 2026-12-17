@@ -64,6 +64,7 @@ class Hoja:
     contratista: str = ''
     poste: str = ''
     encargado: str = ''
+    encargado_email: str = ''                       # para su rúbrica
     con_vereda: bool = True
     cimentacion: str = ''
     rotura: str = ''
@@ -171,6 +172,7 @@ def hoja_de(liq, sst):
         contratista=(sst.empresa.nombre if sst.empresa_id else '').upper(),
         poste=suministro,
         encargado=liq.usuario.nombre,
+        encargado_email=liq.usuario.email,
         con_vereda=liq.tipo_trabajo.nombre == TIPO_CON_VEREDA,
         cimentacion=marca(CIMENTACION),
         rotura=marca(ROTURA_CIMENTACION),
@@ -403,6 +405,14 @@ def _pagina(c, h):
     y_firma = 2.4 * cm
     c.setLineWidth(0.6)
     c.line(_ANCHO / 2 - 3 * cm, y_firma, _ANCHO / 2 + 3 * cm, y_firma)
+    # La rúbrica de quien liquidó, si tiene (core/rubricas.py), sobre su
+    # nombre.
+    from .rubricas import medidas, rubrica_de
+    rubrica = rubrica_de(h.encargado_email)
+    if rubrica:
+        ancho, alto = medidas(rubrica, 5 * cm, 1.1 * cm)
+        c.drawImage(str(rubrica), _ANCHO / 2 - ancho / 2, y_firma + 0.6 * cm,
+                    width=ancho, height=alto, mask='auto')
     if h.encargado:
         _texto_que_entra(c, h.encargado, 6 * cm, tamano=10)
         c.drawCentredString(_ANCHO / 2, y_firma + 0.15 * cm, h.encargado)
