@@ -28,7 +28,6 @@ from core.models import (Actividad, ActividadTipoTrabajo, Material,
                          TipoTrabajo)
 
 from .configurar_cabria import Command as ConfigurarCabria
-from .configurar_emergencia_subterranea import CONECTORES
 
 ACTIVIDAD = "Conexiones aereas por emergencia"
 TIPO = "Conexiones aereas emergencia"
@@ -76,11 +75,10 @@ TEMPLADORES = [
 
 CATALOGO = {
     "materiales": {m: 0 for m in [
-        *MATERIALES_NUEVOS, *MATERIAL_DE_CAJA, *TEMPLADORES,
-        # Los conectores sirven en aéreo y en subterráneo (el usuario,
-        # 2026-12-16): los mismos de las subterráneas, que corre antes en
-        # build.sh y los crea si faltan.
-        *CONECTORES]},
+        # Sin los conectores de la subterránea: el usuario pidió volver a
+        # como estaba (2026-12-17); los que el camión tenga salen en «Otros
+        # emergencia». El deploy los quita del catálogo de este tipo.
+        *MATERIALES_NUEVOS, *MATERIAL_DE_CAJA, *TEMPLADORES]},
     "mano_de_obra": {codigo: 0 for codigo in [
         "*070802",  # acometida aérea = una por acometida del plano
         "*076400",  # trípode y escalera = 1 si se usó (se pregunta)
