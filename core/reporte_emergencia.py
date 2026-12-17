@@ -35,7 +35,9 @@ from .cuaderno_obra import FRASE_CUADERNO, normalizar, numero
 from .incidencias import es_provisional
 from .reporte_veredas import descuento_del_pano
 
-LOGO = Path(__file__).resolve().parent / 'data' / 'logo_encossa.png'
+# Solo ENCOSSA, sin la leyenda de contratista: como los demás formatos
+# (pedido del usuario, 2026-12-17).
+LOGO = Path(__file__).resolve().parent / 'data' / 'logo_encossa_sin_leyenda.png'
 ANCHO = A4[0] - 2.4 * cm
 
 # Los renglones del papel. Si se liquida más, se agregan renglones: no se
@@ -49,6 +51,8 @@ RENGLON = 0.4 * cm
 # El recuadro del croquis, donde va el plano.
 ALTO_CROQUIS = 5.3 * cm
 MARGEN_CROQUIS = 0.1 * cm
+# Lo menos que se achica el croquis para que las firmas entren en la hoja.
+MINIMO_CROQUIS = 2.5 * cm
 # Más que esto no es la foto de un plano.
 MAX_BYTES_PLANO = 15 * 1024 * 1024
 
@@ -58,6 +62,10 @@ _base = ParagraphStyle('base', fontName='Helvetica', fontSize=7.5, leading=9)
 _neg = ParagraphStyle('neg', parent=_base, fontName='Helvetica-Bold')
 _cen = ParagraphStyle('cen', parent=_base, alignment=1)
 _cen_neg = ParagraphStyle('cenneg', parent=_neg, alignment=1)
+# La descripción del material, un poco más chica: así la del catálogo entra
+# en un renglón.
+_descripcion_material = ParagraphStyle('descmat', parent=_base, fontSize=6.5,
+                                       leading=7.8)
 _titulo = ParagraphStyle('tit', parent=_base, fontName='Times-Roman',
                          fontSize=15, leading=18, alignment=1)
 _numero = ParagraphStyle('num', parent=_neg, fontName='Times-Bold',
@@ -221,7 +229,7 @@ def _grilla(t, extra=()):
 
 
 def _cabecera(d):
-    logo = (Image(str(LOGO), width=4 * cm, height=1.3 * cm)
+    logo = (Image(str(LOGO), width=4 * cm, height=4 * cm * 71 / 244)
             if LOGO.exists() else '')
     t = Table([[logo, _p('REPORTE DE CAMPO PARA TRABAJOS DE EMERGENCIA', _titulo),
                 _p(f'N° {d["numero"]}', _numero)]],
@@ -281,16 +289,28 @@ def _materiales(d):
     items += [None] * max(0, RENGLONES_MATERIALES - len(items))
     filas = [[_p('IT', _cen_neg), _p('MATRÍCULA', _cen_neg),
               _p('DESCRIPCIÓN DE LOS MATERIALES INSTALADOS', _cen_neg),
-              _p('UN', _cen_neg), _p('CANTIDAD', _cen_neg)]]
+              _p('UN', _cen_neg), _p('CANT.', _cen_neg)]]
+    # La descripción del catálogo es larga: su columna se lleva todo lo que
+    # sobra y, si aun así no entra, el renglón crece para que quepa entera
+    # (pedido del usuario, 2026-12-17).
+    anchos = [0.8 * cm, 1.9 * cm, None, 0.9 * cm, 1.3 * cm]
+    anchos[2] = ANCHO - sum(a for a in anchos if a)
+    altos = [None]
     for i, m in enumerate(items, start=1):
         if m is None:
             filas.append([_p(i), '', '', '', ''])
+            altos.append(RENGLON)
         else:
-            filas.append([_p(i), _p(m['matricula']), _p(m['descripcion']),
+            descripcion = escape(str(m['descripcion']))
+            filas.append([_p(i), _p(m['matricula']),
+                          _p(descripcion, _descripcion_material),
                           _p(m['unidad'], _cen), _p(m['cantidad'], _cen)])
-    return _grilla(Table(filas, colWidths=[
-        0.9 * cm, 2.3 * cm, ANCHO - 6.6 * cm, 1.2 * cm, 2.2 * cm],
-        rowHeights=RENGLON))
+            lineas = len(simpleSplit(
+                str(m['descripcion']), _descripcion_material.fontName,
+                _descripcion_material.fontSize, anchos[2] - 4)) or 1
+            altos.append(max(RENGLON,
+                             lineas * _descripcion_material.leading + 3))
+    return _grilla(Table(filas, colWidths=anchos, rowHeights=altos))
 
 
 def _cables(d):
@@ -298,7 +318,7 @@ def _cables(d):
     filas = [
         [_p('IT', _cen_neg), _p('MATRÍCULA', _cen_neg), _p('CABLES INSTALADOS', _cen_neg),
          _p('EXTREMO 1', _cen_neg), '', _p('EXTREMO 2', _cen_neg), '',
-         _p('UN', _cen_neg), _p('CANTIDAD', _cen_neg)],
+         _p('UN', _cen_neg), _p('CANT.', _cen_neg)],
         ['', '', '', _p('NÚMERO (m)', _cen_neg), _p('RETAZO (cm)', _cen_neg),
          _p('NÚMERO (m)', _cen_neg), _p('RETAZO (cm)', _cen_neg), '', ''],
     ]
@@ -306,11 +326,15 @@ def _cables(d):
         if c is None:
             filas.append([_p(i), '', '', '', '', '', '', _p('M', _cen), ''])
         else:
-            filas.append([_p(i), _p(c['matricula']), _p(c['descripcion']),
+            filas.append([_p(i), _p(c['matricula']),
+                          _p(escape(str(c['descripcion'])), _descripcion_material),
                           '', '', '', '', _p('M', _cen), _p(c['cantidad'], _cen)])
+    # La descripción del cable con más ancho y la letra chica, como en los
+    # materiales: si no, cada cable ocupa tres renglones y las firmas se van
+    # a otra hoja.
     return _grilla(Table(filas, colWidths=[
-        0.9 * cm, 2.3 * cm, ANCHO - 14.6 * cm, 2 * cm, 2 * cm, 2 * cm, 2 * cm,
-        1.2 * cm, 2.2 * cm]), [
+        0.8 * cm, 1.9 * cm, ANCHO - 11.9 * cm, 1.7 * cm, 1.7 * cm, 1.7 * cm,
+        1.7 * cm, 0.9 * cm, 1.5 * cm]), [
         ('SPAN', (3, 0), (4, 0)), ('SPAN', (5, 0), (6, 0)),
         ('SPAN', (0, 0), (0, 1)), ('SPAN', (1, 0), (1, 1)),
         ('SPAN', (2, 0), (2, 1)), ('SPAN', (7, 0), (7, 1)),
@@ -349,26 +373,26 @@ def imagen_del_plano(datos):
         return None
 
 
-def _croquis(plano):
+def _croquis(plano, alto_croquis=ALTO_CROQUIS):
     """El plano dentro del recuadro, lo más grande que entre sin
     deformarse, centrado."""
     if plano is None:
         return ''
     datos, (ancho, alto) = plano
     caja_ancho = ANCHO - 2 * MARGEN_CROQUIS
-    caja_alto = ALTO_CROQUIS - 2 * MARGEN_CROQUIS
+    caja_alto = alto_croquis - 2 * MARGEN_CROQUIS
     escala = min(caja_ancho / ancho, caja_alto / alto)
     return Image(io.BytesIO(datos), width=ancho * escala,
                  height=alto * escala)
 
 
-def _nota_y_croquis(plano=None):
+def _nota_y_croquis(plano=None, alto_croquis=ALTO_CROQUIS):
     nota = _p('<b>NOTA:</b><br/>ADJUNTAR TODAS LAS GUÍAS DE REMISIÓN DEL MATERIAL '
               'PROPORCIONADO POR TECSUR Y LUZ DEL SUR<br/>LAS FOTOS SON '
               'OBLIGATORIAS EN TODOS LOS CASOS (ANTES, DURANTE Y DESPUÉS).',
               ParagraphStyle('nota', parent=_neg, fontSize=6.5, leading=8))
-    t = Table([[nota], [_croquis(plano)]], colWidths=[ANCHO],
-              rowHeights=[None, ALTO_CROQUIS])
+    t = Table([[nota], [_croquis(plano, alto_croquis)]], colWidths=[ANCHO],
+              rowHeights=[None, alto_croquis])
     t.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 0.5, colors.black),
                            ('LINEBELOW', (0, 0), (-1, 0), 0.5, colors.black),
                            ('ALIGN', (0, 1), (0, 1), 'CENTER'),
@@ -402,9 +426,18 @@ def generar_pdf_emergencia(d, plano=None):
                             bottomMargin=0.9 * cm,
                             title=f'Reporte de emergencia SST {d["sst"]}')
     hueco = Spacer(1, 0.18 * cm)
-    doc.build([
+    antes = [
         _cabecera(d), hueco, _encabezado(d), hueco, _trabajos(d), hueco,
         _materiales(d), hueco, _cables(d), hueco, _cierre(d), hueco,
-        _nota_y_croquis(plano), hueco, _firmas(d),
-    ])
+    ]
+    firmas = _firmas(d)
+    # El croquis se lleva lo que quede de la hoja, para que las firmas no se
+    # vayan a otra cuando hay muchos materiales o cables; nunca más que el
+    # recuadro del formato ni menos de MINIMO_CROQUIS.
+    libre = doc.height - sum(
+        f.wrap(doc.width, doc.height)[1] for f in [*antes, hueco, firmas])
+    # 12 pt del relleno del marco de la página y un poco de holgura.
+    libre -= _nota_y_croquis(None, 0).wrap(doc.width, doc.height)[1] + 16
+    alto_croquis = max(MINIMO_CROQUIS, min(ALTO_CROQUIS, libre))
+    doc.build([*antes, _nota_y_croquis(plano, alto_croquis), hueco, firmas])
     return buffer.getvalue()

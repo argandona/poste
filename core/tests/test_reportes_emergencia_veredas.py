@@ -250,3 +250,31 @@ class DescargasTests(BaseAPITestCase):
         r = self.client.get('/api/liquidaciones/reporte_veredas/', {'desde': 'ayer'})
         self.assertEqual(r.status_code, 400)
         self.assertIsInstance(r.data['detail'], str)
+
+
+class FormatoDelReporteTests(SimpleTestCase):
+
+    def test_el_logo_es_solo_encossa_como_los_demas_formatos(self):
+        from ..reporte_emergencia import LOGO
+        self.assertEqual(LOGO.name, 'logo_encossa_sin_leyenda.png')
+        self.assertTrue(LOGO.exists())
+
+    def test_con_muchos_materiales_y_cables_sale_en_una_hoja(self):
+        import re
+        from datetime import date
+        from decimal import Decimal as D
+
+        from ..cuaderno_obra import Item, Liquidado
+        from ..models import SST
+        from ..reporte_emergencia import datos_del_reporte, generar_pdf_emergencia
+        empalme = Item('5111215', 'EMPALME DERECHO DERIVACION UNIPOLAR '
+                       'AUTOFUNDENTE P.CABLE SECO 6-120 / 1,5-120MM2 EN RED '
+                       'AEREA B.T.', D(2))
+        cable = Item('5031178', 'CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X '
+                     '70MM2 0,6 / 1KV', D(4))
+        d = datos_del_reporte(
+            SST(codigo='3917129', distrito='SURCO',
+                fecha_ejecucion=date(2026, 12, 17)),
+            Liquidado(materiales=[empalme] * 6 + [cable] * 5, actividad='x'))
+        pdf = generar_pdf_emergencia(d)
+        self.assertEqual(len(re.findall(rb'/Type /Page[^s]', pdf)), 1)
