@@ -193,11 +193,6 @@ class ConfigurarEmergenciaAereaTest(TestCase):
                 'material__matricula', flat=True)))
         self.assertEqual(
             Material.objects.get(matricula='5022075').precio, Decimal('1.00'))
-        from ..models import ManoDeObra
-        reposicion = ManoDeObra.objects.get(partida='*070900')
-        self.assertEqual(reposicion.precio, Decimal('834.40'))
-        self.assertEqual(reposicion.descripcion,
-                         'Reposición de cable de comunicación SE Aérea')
 
     def test_no_pisa_el_precio_ni_la_descripcion_de_lo_que_ya_esta(self):
         from ..management.commands.configurar_emergencia_aerea import TIPO
@@ -228,7 +223,7 @@ class ConectoresEnAereaTest(TestCase):
 
 class ConfigurarEmergenciaOtrosTest(TestCase):
 
-    def test_otros_en_las_dos_emergencias_sin_catalogo(self):
+    def test_otros_en_las_dos_emergencias_con_la_070900(self):
         from ..management.commands.configurar_emergencia_otros import (
             ACTIVIDADES, TIPO)
         call_command('configurar_emergencia_otros', stdout=StringIO())
@@ -239,4 +234,12 @@ class ConfigurarEmergenciaOtrosTest(TestCase):
             self.assertEqual(
                 actividad.tipos_trabajo.filter(tipo_trabajo=tipo).count(), 1)
         self.assertFalse(tipo.materiales.exists())
-        self.assertFalse(tipo.partidas.exists())
+        # Su única partida, la *070900, a mano.
+        self.assertEqual(
+            list(tipo.partidas.values_list('mano_de_obra__partida', flat=True)),
+            ['*070900'])
+        from ..models import ManoDeObra
+        reposicion = ManoDeObra.objects.get(partida='*070900')
+        self.assertEqual(reposicion.precio, Decimal('834.40'))
+        self.assertEqual(reposicion.descripcion,
+                         'Reposición de cable de comunicación SE Aérea')
