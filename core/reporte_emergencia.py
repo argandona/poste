@@ -41,10 +41,15 @@ from .reporte_veredas import descuento_del_pano
 LOGO = Path(__file__).resolve().parent / 'data' / 'logo_encossa_sin_leyenda.png'
 ANCHO = A4[0] - 2.4 * cm
 
-# Los renglones del papel. Si se liquida más, se agregan renglones: no se
-# pierde nada por no entrar.
-RENGLONES_TRABAJOS = 13
-RENGLONES_MATERIALES = 13
+# Los renglones de trabajos y materiales: los que se usan y uno libre, y
+# nunca menos de RENGLONES_MINIMOS. Antes eran 13 fijos y el croquis se
+# quedaba con poco espacio (pedido del usuario, 2026-12-17: el plano tiene
+# que verse más grande).
+RENGLONES_MINIMOS = 3
+
+
+def _renglones(usados):
+    return max(RENGLONES_MINIMOS, usados + 1)
 # El alto de cada renglón: con esto el formato entra en una sola hoja, como
 # el papel.
 RENGLON = 0.4 * cm
@@ -320,7 +325,8 @@ def _renglones_de_trabajo(lineas):
 def _trabajos(d):
     renglones = _renglones_de_trabajo(d['trabajos'])
     siguiente = len(d['trabajos']) + 1
-    while len(renglones) < RENGLONES_TRABAJOS:
+    total = _renglones(len(renglones))
+    while len(renglones) < total:
         renglones.append((siguiente, ''))
         siguiente += 1
     filas = [[_p('IT', _cen_neg), _p('DESCRIPCIÓN DE LOS TRABAJOS REALIZADOS', _cen_neg)]]
@@ -331,7 +337,7 @@ def _trabajos(d):
 
 def _materiales(d):
     items = list(d['materiales'])
-    items += [None] * max(0, RENGLONES_MATERIALES - len(items))
+    items += [None] * (_renglones(len(items)) - len(items))
     filas = [[_p('IT', _cen_neg), _p('MATRÍCULA', _cen_neg),
               _p('DESCRIPCIÓN DE LOS MATERIALES INSTALADOS', _cen_neg),
               _p('UN', _cen_neg), _p('CANT.', _cen_neg)]]
