@@ -92,7 +92,8 @@ class DatosDelReporteTests(SimpleTestCase):
         self.assertEqual(d['fecha'], '10/12/2026')
         self.assertEqual(d['h_inicio'], '08:05')
         self.assertEqual(d['suministro'], '1234567')
-        self.assertIn('Reparación de Acometidas Subterraneas (1)', d['trabajos'])
+        # La acometida subterránea ya no va como renglón (2026-12-18).
+        self.assertNotIn('Reparación de Acometidas Subterraneas (1)', d['trabajos'])
         self.assertIn('Se reparó vereda de 10 cm: 1 x 1.2 = 1.2 m²', d['trabajos'])
         self.assertEqual(d['materiales'][0]['unidad'], 'M')
         self.assertEqual([c['matricula'] for c in d['cables']], ['5031165'])

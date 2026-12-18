@@ -516,10 +516,16 @@ def _encabezado(c, datos, pagina, paginas):
         inicio = x + c.stringWidth(etiqueta, 'Helvetica', 9) + 3
         c.setLineWidth(0.5)
         c.line(inicio, y - 2, fin, y - 2)
-        c.setFont('Helvetica-Bold', 9)
         texto = str(valor or '')
-        while texto and c.stringWidth(texto, 'Helvetica-Bold', 9) > fin - inicio - 4:
+        cabe = fin - inicio - 4
+        # Si no entra, primero se achica la letra (hasta 6.5); solo si aun así
+        # no entra se corta. «VILLA MARIA DEL TRIUNFO» salía cortado.
+        letra = 9
+        while letra > 6.5 and c.stringWidth(texto, 'Helvetica-Bold', letra) > cabe:
+            letra -= 0.5
+        while texto and c.stringWidth(texto, 'Helvetica-Bold', letra) > cabe:
             texto = texto[:-1]
+        c.setFont('Helvetica-Bold', letra)
         c.drawString(inicio + 3, y, texto)
 
     y = alto - 125
