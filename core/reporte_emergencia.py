@@ -64,6 +64,15 @@ MAX_BYTES_PLANO = 15 * 1024 * 1024
 
 TRIPODE = '*076400'
 
+# Partidas que no van como renglón en los trabajos realizados (pedido del
+# usuario, 2026-12-18): la acometida subterránea ya la cuentan las conexiones
+# y los pisos, el «Se reparó ...» de cada paño con sus medidas.
+SIN_RENGLON = {'*070804', '*073800', '*073801', '*073802', '*073803'}
+# El alquiler del martillo demoledor y del grupo electrógeno: en su lugar va
+# una sola frase.
+EQUIPOS_DE_ROTURA = {'*010010', '*010011'}
+ROTOMARTILLO = 'Se utilizó rotomartillo y grupo electrógeno'
+
 _base = ParagraphStyle('base', fontName='Helvetica', fontSize=7.5, leading=9)
 _neg = ParagraphStyle('neg', parent=_base, fontName='Helvetica-Bold')
 _cen = ParagraphStyle('cen', parent=_base, alignment=1)
@@ -120,7 +129,19 @@ def _lineas_de_trabajo(liquidado):
     elif m == atencion.DERIVADO:
         lineas.append('Se avanzó el trabajo y se derivó a una cuadrilla mayor')
     lineas.extend(comentarios_del_plano(elementos))
+    # El martillo y el grupo van juntos (el grupo mueve el martillo): un solo
+    # renglón con el tiempo, en el lugar de la primera de las dos.
+    horas = max((p.cantidad for p in liquidado.partidas
+                 if p.codigo in EQUIPOS_DE_ROTURA), default=0)
+    rotomartillo = False
     for p in liquidado.partidas:
+        if p.codigo in SIN_RENGLON:
+            continue
+        if p.codigo in EQUIPOS_DE_ROTURA:
+            if not rotomartillo:
+                lineas.append(f'{ROTOMARTILLO} ({numero(horas)} h)')
+                rotomartillo = True
+            continue
         lineas.append(f'{sin_cuadrilla(p.descripcion)} ({numero(p.cantidad)})')
     for pano in liquidado.plano('vereda'):
         largo = Decimal(str(pano.get('largo') or 0))
