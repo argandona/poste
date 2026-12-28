@@ -6,8 +6,9 @@ a una cuadrilla mayor (la *076100 de la llegada a la retirada y el material
 que se usó, elegido del camión). Las horas salen del plano, con las reglas de
 la app.
 
-Si se ejecutó, sale del plano: una *070802 por acometida, la *076400 si se
-usó trípode y escalera (se pregunta), el cable concéntrico de la acometida
+Si se ejecutó, sale de lo que se responde en el plano (2026-12-28): una
+*070802 por poste intervenido, una *076400 por poste con trípode, una *070900
+por cada subida de AP o SP cambiada, el cable concéntrico de la acometida
 instalada por sus metros, sus terminales (4 en monofásica, 6 en trifásica),
 la pasta conductora (0.02 por acometida) y una caja 6933194 por cada caja de
 distribución dibujada. Lo demás de la caja (fleje, hebilla, conectores,
@@ -24,10 +25,11 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from core.models import (Actividad, ActividadTipoTrabajo, Material,
-                         TipoTrabajo)
+from core.models import (Actividad, ActividadTipoTrabajo, ManoDeObra,
+                         Material, TipoTrabajo)
 
 from .configurar_cabria import Command as ConfigurarCabria
+from .configurar_emergencia_otros import PARTIDAS_NUEVAS
 
 ACTIVIDAD = "Conexiones aereas por emergencia"
 TIPO = "Conexiones aereas emergencia"
@@ -80,8 +82,9 @@ CATALOGO = {
         # emergencia». El deploy los quita del catálogo de este tipo.
         *MATERIALES_NUEVOS, *MATERIAL_DE_CAJA, *TEMPLADORES]},
     "mano_de_obra": {codigo: 0 for codigo in [
-        "*070802",  # acometida aérea = una por acometida del plano
-        "*076400",  # trípode y escalera = 1 si se usó (se pregunta)
+        "*070802",  # acometida aérea = una por poste intervenido
+        "*076400",  # trípode y escalera = postes donde se usó
+        "*070900",  # cable de comunicación = subidas de AP o SP cambiadas
         "*076100",  # no se ejecutó: horas del reporte
     ]},
 }
@@ -104,6 +107,12 @@ class Command(BaseCommand):
             if nuevo:
                 self.stdout.write(
                     f"  Material creado a {PRECIO_DE_PASO}: {matricula}")
+        # La *070900 también la usa «Otros emergencia», que corre después.
+        for partida, (descripcion, precio) in PARTIDAS_NUEVAS.items():
+            ManoDeObra.objects.get_or_create(
+                partida=partida,
+                defaults={"descripcion": descripcion,
+                          "precio": Decimal(precio)})
         tipo, creado = TipoTrabajo.objects.get_or_create(nombre=TIPO)
         if creado:
             self.stdout.write(f"  Tipo de trabajo creado: «{TIPO}».")

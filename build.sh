@@ -33,6 +33,8 @@ python manage.py configurar_calidad_producto
 python manage.py configurar_emergencia_subterranea
 # Conexiones aéreas por emergencia: su tipo de trabajo, desde el plano.
 python manage.py configurar_emergencia_aerea
+# Atención simple por emergencia: la actividad y su tipo, por horas.
+python manage.py configurar_emergencia_simple
 # "Otros emergencia" en las dos: el resto del material del camión.
 python manage.py configurar_emergencia_otros
 # Roles de la cuadrilla y el catálogo inicial de EPP.
