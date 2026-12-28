@@ -215,7 +215,7 @@ class StockDelCamionActivoTests(BaseAPITestCase):
 
 class ConfigurarEmergenciaAereaTest(TestCase):
 
-    def test_arma_el_tipo_con_sus_tres_partidas(self):
+    def test_arma_el_tipo_con_sus_partidas(self):
         from ..management.commands.configurar_emergencia_aerea import (
             ACTIVIDAD, CATALOGO, MATERIALES_NUEVOS, TIPO)
         call_command('configurar_emergencia_aerea', stdout=StringIO())
@@ -234,6 +234,10 @@ class ConfigurarEmergenciaAereaTest(TestCase):
                 'material__matricula', flat=True)))
         self.assertEqual(
             Material.objects.get(matricula='5022075').precio, Decimal('1.00'))
+        # El cambio de subida AP o SP (2026-12-28): va en el tipo principal.
+        self.assertEqual(
+            tipo.partidas.get(mano_de_obra__partida='*070900')
+            .mano_de_obra.precio, Decimal('834.40'))
 
     def test_no_pisa_el_precio_ni_la_descripcion_de_lo_que_ya_esta(self):
         from ..management.commands.configurar_emergencia_aerea import TIPO
@@ -286,3 +290,24 @@ class ConfigurarEmergenciaOtrosTest(TestCase):
         self.assertEqual(reposicion.precio, Decimal('834.40'))
         self.assertEqual(reposicion.descripcion,
                          'Reposición de cable de comunicación SE Aérea')
+
+
+class ConfigurarEmergenciaSimpleTest(TestCase):
+    """Revisar la caja o cambiar un ITM: por horas (2026-12-28)."""
+
+    def test_crea_la_actividad_de_encargado_con_la_076100(self):
+        from ..management.commands.configurar_emergencia_simple import (
+            ACTIVIDAD, TIPO)
+        from ..reporte_emergencia import es_emergencia
+        call_command('configurar_emergencia_simple', stdout=StringIO())
+        call_command('configurar_emergencia_simple', stdout=StringIO())
+        actividad = Actividad.objects.get(nombre=ACTIVIDAD)
+        self.assertTrue(actividad.de_encargado)
+        self.assertTrue(es_emergencia(SST(codigo='1', actividad=actividad)))
+        tipo = TipoTrabajo.objects.get(nombre=TIPO)
+        self.assertEqual(
+            actividad.tipos_trabajo.filter(tipo_trabajo=tipo).count(), 1)
+        self.assertFalse(tipo.materiales.exists())
+        self.assertEqual(
+            list(tipo.partidas.values_list('mano_de_obra__partida', flat=True)),
+            ['*076100'])
