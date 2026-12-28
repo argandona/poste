@@ -202,6 +202,12 @@ def _codigos(elementos, es_de):
     return vistos
 
 
+def suministros_intervenidos(liquidado):
+    """Los números de los cuadros «SUM» del plano; sin ellos, el de la SST."""
+    return (_codigos(liquidado.elementos_plano, lambda a: a == 'suministro')
+            or [p for p in liquidado.postes if p])
+
+
 def datos_de_la_atencion(sst, liquidado):
     """La INC, el poste y el suministro (si los hay) y las horas de
     asignación, inicio, puesta en servicio y retirada: van al comienzo del
@@ -213,10 +219,8 @@ def datos_de_la_atencion(sst, liquidado):
     postes = _codigos(elementos, lambda a: a.startswith('poste'))
     if postes:
         lineas.append(f'Poste: {", ".join(postes)}')
-    # El suministro del cuadro «SUM» del plano; sin él, el de la SST, como
-    # en la casilla SUMINISTRO del reporte.
-    suministros = (_codigos(elementos, lambda a: a == 'suministro')
-                   or [p for p in liquidado.postes if p])
+    # Los mismos de la casilla SUMINISTRO del reporte.
+    suministros = suministros_intervenidos(liquidado)
     if suministros:
         lineas.append(f'Suministro: {", ".join(suministros)}')
     horas = atencion.horas_del_reporte(elementos)
@@ -263,7 +267,7 @@ def datos_del_reporte(sst, liquidado, numero_reporte='', ipc='', unidad=''):
                   if sst.fecha_ejecucion else ''),
         'descripcion': liquidado.actividad,
         'direccion': sst.distrito,
-        'suministro': ', '.join(p for p in liquidado.postes if p),
+        'suministro': ', '.join(suministros_intervenidos(liquidado)),
         'h_inicio': horas['inicio'],
         'h_asignacion': horas['asignacion'],
         'h_llegada': horas['llegada'],
