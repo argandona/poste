@@ -49,6 +49,19 @@ class ConsolidadoEncargadoTests(BaseAPITestCase):
         self.assertEqual(r.status_code, 200, r.content[:300])
         self.assertEqual([f['sst'] for f in r.json()], ['SST-8001'])
 
+    def test_dice_quien_liquido_cada_sst(self):
+        # La app busca por el nombre del encargado (2026-12-28).
+        coordinador = Usuario.objects.create(
+            nombre='Coordinador', empresa=self.empresa, email='c@encossa.com',
+            clave='x', rol=Rol.objects.create(
+                id_rol=Rol.COORDINADOR, descripcion='Coordinador'))
+        self.auth(coordinador)
+        r = self.client.get('/api/liquidaciones/consolidado/')
+        self.assertEqual(
+            {f['sst']: f['liquidadores'] for f in r.json()},
+            {'SST-8001': ['Encargado de Obra'],
+             'SST-9999': [self.capataz.nombre]})
+
     def test_descarga_los_documentos(self):
         self.auth(self.obra)
         for ruta in ('/api/liquidaciones/excel/',
