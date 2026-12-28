@@ -827,7 +827,7 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
         if actor is None or not actor.puede_ver_consolidado():
             raise PermissionDenied('No puedes ver el consolidado.')
         qs = (LiquidacionSuministro.objects
-              .select_related('tipo_trabajo', 'suministro')
+              .select_related('tipo_trabajo', 'suministro', 'usuario')
               .prefetch_related('partidas__mano_de_obra'))
         if not actor.es_superadmin() and actor.empresa_id:
             qs = qs.filter(usuario__empresa_id=actor.empresa_id)
@@ -876,8 +876,11 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
 
         # 1) Agrupar por poste (sst, suministro): partidas + actividad.
         postes = {}
+        liquidadores = {}
         for liq in qs:
-            g = postes.setdefault((sst_de(liq), sum_de(liq)),
+            sst_cod = sst_de(liq)
+            liquidadores.setdefault(sst_cod, set()).add(liq.usuario.nombre)
+            g = postes.setdefault((sst_cod, sum_de(liq)),
                                   {'act': '', 'partidas': {}, 'liquidaciones': [],
                                    'suministro_id': None, 'externo': '',
                                    'numero': '', 'distrito': ''})
@@ -961,6 +964,8 @@ class LiquidacionViewSet(viewsets.ModelViewSet):
                 'obra_terminada': obra_por_sst.get(sst_cod, False),
                 'total': str(total), 'partidas': items,
                 'postes': sorted(agg['postes'], key=lambda p: p['suministro']),
+                # Quiénes la liquidaron: la app busca por ellos.
+                'liquidadores': sorted(liquidadores.get(sst_cod, ())),
             })
         resultado.sort(key=lambda r: (r['fecha'] == '', r['fecha'], r['sst']))
         return Response(resultado)
