@@ -39,3 +39,15 @@ class CargarRecuperosTests(BaseAPITestCase):
             poste = Recupero.objects.get(matricula=matricula)
             self.assertEqual(poste.descripcion, descripcion)
             self.assertEqual(poste.unidad, "UND")
+
+    def test_los_nyy_van_por_metro_y_las_lozas_por_unidad(self):
+        # Pedido del usuario, 2026-12-29.
+        call_command("cargar_recuperos", verbosity=0)
+        call_command("cargar_recuperos", verbosity=0)  # cada despliegue
+        nuevos = Recupero.objects.filter(matricula__range=("REC-054", "REC-060"))
+        self.assertEqual(
+            list(nuevos.order_by("matricula").values_list("descripcion", "unidad")),
+            [("CABLE NYY 3-1X6", "M"), ("CABLE NYY 3-1X10", "M"),
+             ("CABLE NYY 3-1X16", "M"), ("CABLE NYY 3-1X35", "M"),
+             ("CABLE NYY 3-1X70", "M"),
+             ("LOZA MONOFASICA", "UND"), ("LOZA TRIFASICA", "UND")])
