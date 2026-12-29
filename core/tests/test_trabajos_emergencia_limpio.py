@@ -1,9 +1,11 @@
 """Los trabajos realizados de la emergencia sin renglones repetidos (pedido
 del usuario, 2026-12-18)."""
 from decimal import Decimal
+from io import StringIO
 from types import SimpleNamespace
 
-from django.test import SimpleTestCase
+from django.core.management import call_command
+from django.test import SimpleTestCase, TestCase
 
 from ..cuaderno_obra import Item, Liquidado, generar_pdf_cuaderno
 from ..reporte_emergencia import (ROTOMARTILLO, _lineas_de_trabajo,
@@ -46,6 +48,22 @@ class TrabajosTests(SimpleTestCase):
                       ['25:00', '25:30'], ['09:00', '11:00']):
             self.assertEqual(self.rotomartillo(0.5, tramo),
                              [f'{ROTOMARTILLO} (0.5 h)'])
+
+    def test_el_tramo_de_matriz_dice_sus_fases_y_metros(self):
+        partida = ('*070203', 'Cambio de Cable Subterraneo de BT', 1.5)
+        for fases, texto in [
+                (1, 'Se cambió 1 fase de la matriz NYY 3-1x10: 1.5 m'),
+                (2, 'Se cambiaron 2 fases de la matriz NYY 3-1x10: 1.5 m'),
+                (None, 'Se cambió un tramo de la matriz NYY 3-1x10: 1.5 m')]:
+            cable = {'tipo': 'cable', 'estado': 'P', 'metros': 1.5,
+                     'descripcion': 'NYY 3-1x10', 'fases': fases}
+            self.assertEqual(
+                _lineas_de_trabajo(liquidado(partida, plano=[cable])), [texto])
+            # Sin cobrarse no se dice.
+            self.assertEqual(_lineas_de_trabajo(liquidado(plano=[cable])), [])
+        # Sin el tramo en el plano, la partida no se pierde.
+        self.assertEqual(_lineas_de_trabajo(liquidado(partida)),
+                         ['Cambio de Cable Subterraneo de BT (1.5)'])
 
     def test_vereda_y_acometida_subterranea_no_van_como_partida(self):
         plano = [{'tipo': 'vereda', 'pano': 'vereda', 'largo': 1.24,
@@ -93,3 +111,18 @@ class DistritoLargoTests(SimpleTestCase):
             'distrito': 'VILLA MARIA DEL TRIUNFO', 'fecha': '', 'hora': '',
             'encargado': 'Jhon Contreras'}, ['Línea'])
         self.assertTrue(pdf.startswith(b'%PDF'))
+
+
+class PartidasDeMatrizTests(TestCase):
+    def test_quedan_en_la_subterranea_con_su_precio_y_su_cable(self):
+        from ..models import Actividad, ManoDeObra, Material, TipoTrabajo
+        Actividad.objects.get_or_create(
+            nombre='Conexiones subterraneas por emergencia')
+        for _ in range(2):
+            call_command('configurar_emergencia_subterranea', stdout=StringIO())
+        tipo = TipoTrabajo.objects.get(nombre='Conexiones subterraneas emergencia')
+        for partida, precio in (('*070203', '92.71'), ('*070204', '139.07')):
+            mo = ManoDeObra.objects.get(partida=partida)
+            self.assertEqual(mo.precio, Decimal(precio))
+            self.assertTrue(mo.tipos_trabajo.filter(tipo_trabajo=tipo).exists())
+        self.assertTrue(Material.objects.filter(matricula='5031173').exists())

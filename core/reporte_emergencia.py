@@ -71,6 +71,9 @@ SIN_RENGLON = {'*070804', '*073800', '*073801', '*073802', '*073803'}
 # El alquiler del martillo demoledor y del grupo electrógeno: en su lugar va
 # una sola frase.
 EQUIPOS_DE_ROTURA = {'*010010', '*010011'}
+# El tramo cambiado de la matriz: va con sus fases y metros, del plano.
+CAMBIO_DE_MATRIZ = {'*070203', '*070204'}
+TRAMO_DE_MATRIZ = 'P'
 ROTOMARTILLO = 'Se utilizó rotomartillo y grupo electrógeno'
 
 _base = ParagraphStyle('base', fontName='Helvetica', fontSize=7.5, leading=9)
@@ -127,6 +130,26 @@ def _de_hora_a_hora(elementos, horas):
     return f' de {tramo[0]} a {tramo[1]}'
 
 
+def _cambios_de_matriz(elementos):
+    """'Se cambió 1 fase de la matriz NYY 3-1x10: 1 m', por cada tramo de
+    matriz cambiado del plano (pedido del usuario, 2026-12-29)."""
+    lineas = []
+    for e in elementos or []:
+        if not (isinstance(e, dict) and e.get('tipo') == 'cable'
+                and e.get('estado') == TRAMO_DE_MATRIZ):
+            continue
+        metros = Decimal(str(e.get('metros') or 0))
+        if metros <= 0:
+            continue
+        fases = int(e.get('fases') or 0)
+        que = {0: 'Se cambió un tramo', 1: 'Se cambió 1 fase'}.get(
+            fases, f'Se cambiaron {fases} fases')
+        cable = str(e.get('descripcion') or '').strip()
+        lineas.append(f'{que} de la matriz {cable}'.strip()
+                      + f': {numero(metros)} m')
+    return lineas
+
+
 def _lineas_de_trabajo(liquidado):
     """Lo que se hizo, renglón por renglón: cada partida cobrada con su
     cantidad, cada paño del plano con sus medidas y lo escrito al liquidar."""
@@ -144,8 +167,15 @@ def _lineas_de_trabajo(liquidado):
     horas = max((p.cantidad for p in liquidado.partidas
                  if p.codigo in EQUIPOS_DE_ROTURA), default=0)
     rotomartillo = False
+    # Solo si se cobró; sin el tramo en el plano, va la partida como las demás.
+    matriz = (_cambios_de_matriz(elementos)
+              if any(p.codigo in CAMBIO_DE_MATRIZ for p in liquidado.partidas)
+              else [])
+    lineas.extend(matriz)
     for p in liquidado.partidas:
         if p.codigo in SIN_RENGLON:
+            continue
+        if matriz and p.codigo in CAMBIO_DE_MATRIZ:
             continue
         if p.codigo in EQUIPOS_DE_ROTURA:
             if not rotomartillo:

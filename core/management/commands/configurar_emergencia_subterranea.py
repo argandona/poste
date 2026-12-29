@@ -7,7 +7,7 @@ los paños de vereda, piso especial, asfalto y concreto (*073803, *073800,
 electrógeno por horas (*010010, *010011) y, si no se ejecutó el trabajo,
 solo el tiempo en el sitio (*076100).
 
-Las partidas las crea la migración 0045 con sus precios; aquí solo se
+Las partidas las crean las migraciones 0045 y 0047 con sus precios; aquí solo se
 cuelgan del tipo. El N2XY que falte en el catálogo nace con su costo IND;
 el que ya está se deja como está. Es idempotente: lo corre el despliegue.
 """
@@ -32,6 +32,10 @@ MATERIALES = {
                 Decimal("6.55")),
     "5031172": ("CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 6MM2 0,6 / 1KV",
                 Decimal("10.18")),
+    # El de los tramos cambiados de una matriz 3-1x10 (2026-12-29). El usuario
+    # pasó la matrícula sin precio.
+    "5031173": ("CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 10MM2 0,6 / 1KV",
+                Decimal("1.00")),
     "5031175": ("CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 16MM2 0,6 / 1KV",
                 Decimal("23.36")),
     "5031177": ("CABLE DE ENERGIA TRIPOLAR TIPO N2XY 3 - 1 X 35MM2 0,6 / 1KV",
@@ -128,6 +132,8 @@ CATALOGO = {
     "materiales": {matricula: 0 for matricula in MATERIALES},
     "mano_de_obra": {codigo: 0 for codigo in [
         "*070804",  # acometida subterránea = una por acometida del plano
+        "*070203",  # tramo de matriz cambiado, hasta 70 mm² = metros
+        "*070204",  # tramo de matriz cambiado, de más de 70 mm² = metros
         "*073803",  # vereda = m² de sus paños, menos descuentos
         "*073800",  # piso especial o grass = m² de sus paños
         "*073801",  # pista de asfalto = m² de sus paños
