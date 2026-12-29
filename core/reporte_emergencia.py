@@ -117,6 +117,16 @@ _PANOS = {
 }
 
 
+def _de_hora_a_hora(elementos, horas):
+    """' de 09:00 a 09:30', para que en TECSUR vean qué horas se consideran
+    (pedido del usuario, 2026-12-29). Vacío si no se anotaron o si no son las
+    que se cobran: no se escribe un horario que no cuadre con las horas."""
+    tramo = atencion.horas_del_rotomartillo(elementos)
+    if tramo is None or abs(tramo[2] - horas) > Decimal('0.01'):
+        return ''
+    return f' de {tramo[0]} a {tramo[1]}'
+
+
 def _lineas_de_trabajo(liquidado):
     """Lo que se hizo, renglón por renglón: cada partida cobrada con su
     cantidad, cada paño del plano con sus medidas y lo escrito al liquidar."""
@@ -139,7 +149,8 @@ def _lineas_de_trabajo(liquidado):
             continue
         if p.codigo in EQUIPOS_DE_ROTURA:
             if not rotomartillo:
-                lineas.append(f'{ROTOMARTILLO} ({numero(horas)} h)')
+                lineas.append(f'{ROTOMARTILLO}{_de_hora_a_hora(elementos, horas)}'
+                              f' ({numero(horas)} h)')
                 rotomartillo = True
             continue
         lineas.append(f'{sin_cuadrilla(p.descripcion)} ({numero(p.cantidad)})')

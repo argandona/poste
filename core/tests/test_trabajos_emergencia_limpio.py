@@ -26,6 +26,27 @@ class TrabajosTests(SimpleTestCase):
         self.assertEqual(ROTOMARTILLO,
                          'Se utilizó rotomartillo y grupo electrógeno')
 
+    def rotomartillo(self, horas, tramo, ejecutado=True):
+        return _lineas_de_trabajo(liquidado(
+            ('*010010', 'ALQUILER POR HORA DE MARTILLO DEMOLEDOR', horas),
+            ('*010011', 'ALQUILER POR HORA DE GRUPO ELECTROGENO', horas),
+            plano=[{'tipo': 'atencion', 'ejecutado': ejecutado,
+                    'rotomartillo': tramo}]))
+
+    def test_el_rotomartillo_dice_de_que_hora_a_que_hora(self):
+        for horas, tramo, texto in [
+                (0.5, ['09:00', '09:30'], 'de 09:00 a 09:30 (0.5 h)'),
+                (2.33, ['9:00', '11:20'], 'de 09:00 a 11:20 (2.33 h)'),
+                (1.25, ['23:30', '00:45'], 'de 23:30 a 00:45 (1.25 h)')]:
+            self.assertEqual(self.rotomartillo(horas, tramo),
+                             [f'{ROTOMARTILLO} {texto}'])
+
+    def test_sin_horario_o_si_no_cuadra_solo_van_las_horas(self):
+        for tramo in (None, [], ['09:00'], ['09:00', None], ['x', '09:30'],
+                      ['25:00', '25:30'], ['09:00', '11:00']):
+            self.assertEqual(self.rotomartillo(0.5, tramo),
+                             [f'{ROTOMARTILLO} (0.5 h)'])
+
     def test_vereda_y_acometida_subterranea_no_van_como_partida(self):
         plano = [{'tipo': 'vereda', 'pano': 'vereda', 'largo': 1.24,
                   'ancho': 1}]

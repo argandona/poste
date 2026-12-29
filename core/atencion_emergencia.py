@@ -14,6 +14,8 @@ del reporte de campo. Lo pidió el usuario el 2026-12-16:
 En los dos casos lo dibujado en el plano no es trabajo terminado: los paños
 de vereda no se reportan como reparados.
 """
+import re
+from decimal import Decimal
 
 INDEBIDO = 'indebido'
 DERIVADO = 'derivado'
@@ -57,6 +59,26 @@ def horas_del_reporte(elementos):
         out['inicio'] = str(a.get('inicio') or '')
         out['termino'] = str(a.get('fin') or '')
     return out
+
+
+def horas_del_rotomartillo(elementos):
+    """De qué hora a qué hora se usó el rotomartillo, ('09:00', '09:30') y las
+    horas que suman, como las cuenta la app; None si no se anotaron las dos."""
+    a = atencion_del_plano(elementos) or {}
+    tramo = a.get('rotomartillo')
+    if a.get('ejecutado') is False or not isinstance(tramo, list) \
+            or len(tramo) < 2:
+        return None
+    minutos = []
+    for h in tramo[:2]:
+        m = re.fullmatch(r'(\d{1,2}):(\d{2})', str(h or '').strip())
+        if not m or int(m[1]) > 23 or int(m[2]) > 59:
+            return None
+        minutos.append(int(m[1]) * 60 + int(m[2]))
+    # Pasada la medianoche, el fin es del día siguiente.
+    dura = (minutos[1] - minutos[0]) % (24 * 60)
+    desde, hasta = (f'{m // 60:02d}:{m % 60:02d}' for m in minutos)
+    return desde, hasta, Decimal(dura) / 60
 
 
 def comentario(elementos):
