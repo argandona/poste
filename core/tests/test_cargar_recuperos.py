@@ -51,3 +51,11 @@ class CargarRecuperosTests(BaseAPITestCase):
              ("CABLE NYY 3-1X16", "M"), ("CABLE NYY 3-1X35", "M"),
              ("CABLE NYY 3-1X70", "M"),
              ("LOZA MONOFASICA", "UND"), ("LOZA TRIFASICA", "UND")])
+
+    def test_los_nky_nuevos_van_por_metro(self):
+        # Pedido del usuario, 2026-12-30.
+        call_command("cargar_recuperos", verbosity=0)
+        self.assertEqual(
+            list(Recupero.objects.filter(matricula__in=["REC-061", "REC-062"])
+                 .order_by("matricula").values_list("descripcion", "unidad")),
+            [("CABLE NKY 3X10", "M"), ("CABLE NKY 3X16", "M")])
