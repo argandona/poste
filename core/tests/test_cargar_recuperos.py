@@ -59,3 +59,13 @@ class CargarRecuperosTests(BaseAPITestCase):
             list(Recupero.objects.filter(matricula__in=["REC-061", "REC-062"])
                  .order_by("matricula").values_list("descripcion", "unidad")),
             [("CABLE NKY 3X10", "M"), ("CABLE NKY 3X16", "M")])
+
+    def test_los_itm_y_el_fusible_van_por_unidad(self):
+        # Pedido del usuario, 2026-12-30.
+        call_command("cargar_recuperos", verbosity=0)
+        self.assertEqual(
+            list(Recupero.objects
+                 .filter(matricula__range=("REC-063", "REC-065"))
+                 .order_by("matricula").values_list("descripcion", "unidad")),
+            [("ITM MONOFASICA", "UND"), ("ITM TRIFASICA", "UND"),
+             ("FUSIBLE", "UND")])
