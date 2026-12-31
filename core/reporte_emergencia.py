@@ -31,6 +31,7 @@ from reportlab.platypus import (Image, Paragraph, SimpleDocTemplate, Spacer,
                                 Table, TableStyle)
 
 from . import atencion_emergencia as atencion
+from .colores_conectores import para_pdf
 from .cuaderno_obra import FRASE_CUADERNO, normalizar, numero
 from .rubricas import rubrica_de
 from .incidencias import es_provisional
@@ -418,15 +419,13 @@ def _materiales(d):
             filas.append([_p(i), '', '', '', ''])
             altos.append(RENGLON)
         else:
-            descripcion = escape(str(m['descripcion']))
+            descripcion = _p(para_pdf(m['matricula'], m['descripcion']),
+                             _descripcion_material)
             filas.append([_p(i), _p(m['matricula']),
-                          _p(descripcion, _descripcion_material),
+                          descripcion,
                           _p(m['unidad'], _cen), _p(m['cantidad'], _cen)])
-            lineas = len(simpleSplit(
-                str(m['descripcion']), _descripcion_material.fontName,
-                _descripcion_material.fontSize, anchos[2] - 4)) or 1
-            altos.append(max(RENGLON,
-                             lineas * _descripcion_material.leading + 3))
+            alto = descripcion.wrap(anchos[2] - 4, A4[1])[1]
+            altos.append(max(RENGLON, alto + 3))
     return _grilla(Table(filas, colWidths=anchos, rowHeights=altos))
 
 

@@ -33,6 +33,8 @@ from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.utils import column_index_from_string, get_column_letter
 
+from .colores_conectores import colores_de, para_excel
+
 PLANTILLA = Path(__file__).resolve().parent / 'data' / 'plantilla_liquidacion.xlsx'
 
 # Hoja MATERIAL
@@ -182,6 +184,12 @@ def _llenar_material(ws, materiales, por_poste=(), columnas=None):
             filas[_clave(m.codigo)] = fila
         ws[f'{columnas[0]}{fila}'] = float(m.cantidad)
         escritas.append(fila)
+    # Los conectores de cuña, con sus colores.
+    for fila in filas.values():
+        matricula = ws[f'A{fila}'].value
+        if colores_de(matricula):
+            celda = ws[f'C{fila}']
+            celda.value = para_excel(matricula, celda.value, celda.font)
     _por_columna(ws, filas, por_poste, columnas, escritas)
 
 
