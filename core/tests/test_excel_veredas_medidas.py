@@ -3,6 +3,8 @@ Hoja Vereda del Excel: los paños que se miden al liquidar el reforzamiento
 van cada uno al bloque de su espesor.
 """
 import io
+import re
+import zipfile
 from datetime import date
 
 from django.test import SimpleTestCase
@@ -95,3 +97,20 @@ class EndpointTests(BaseAPITestCase):
         ws = load_workbook(io.BytesIO(r.content))['Vereda']
         self.assertEqual((ws['C5'].value, ws['D5'].value), (1.5, 1.0))
         self.assertEqual((ws['J5'].value, ws['K5'].value), (0.8, 0.5))
+
+
+class EnlacesTests(SimpleTestCase):
+
+    def test_cada_enlace_a_otro_libro_tiene_su_direccion(self):
+        """Si no, Excel pide reparar el archivo al abrirlo."""
+        z = zipfile.ZipFile(io.BytesIO(
+            generar_excel_liquidacion({'sst': 'SST-1'}, [], [])))
+        enlaces = [n for n in z.namelist()
+                   if re.fullmatch(r'xl/externalLinks/externalLink\d+\.xml', n)]
+        self.assertEqual(len(enlaces), 6)
+        for n in enlaces:
+            pedido = re.search(r'<externalBook[^>]*r:id="(\w+)"',
+                               z.read(n).decode())[1]
+            rels = z.read(n.replace('externalLinks/', 'externalLinks/_rels/')
+                          + '.rels').decode()
+            self.assertEqual(re.findall(r' Id="(\w+)"', rels), [pedido], n)

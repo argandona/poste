@@ -154,6 +154,7 @@ def generar_excel_liquidacion(encabezado, materiales, partidas,
     _llenar_panos_medidos(wb['Vereda'], panos_medidos or {}, del_plano)
     _llenar_traslado_acarreo(wb['Traslado - Acarreo'], elementos_plano)
 
+    _reparar_enlaces(wb)
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
@@ -183,6 +184,16 @@ def _llenar_material(ws, materiales, por_poste=(), columnas=None):
         ws[f'{columnas[0]}{fila}'] = float(m.cantidad)
         escritas.append(fila)
     _por_columna(ws, filas, por_poste, columnas, escritas)
+
+
+def _reparar_enlaces(wb):
+    """Deja sanos los enlaces a otros libros que trae la plantilla.
+
+    Las fórmulas los usan para las descripciones y los precios. Dos vienen con
+    dos direcciones (rId1 y rId2): openpyxl guarda solo la última, pero el
+    enlace sigue pidiendo rId1, y Excel pedía reparar el archivo al abrirlo."""
+    for enlace in wb._external_links:
+        enlace.file_link.Id = enlace.externalBook.id
 
 
 def _membrete_de_impresion(ws):
