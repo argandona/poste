@@ -13,6 +13,8 @@ from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable,
 )
 
+from .colores_conectores import para_pdf
+
 # Verde corporativo Encossa
 _VERDE  = colors.HexColor('#1D6A3A')
 _VERDE2 = colors.HexColor('#E8F5E9')
@@ -193,7 +195,8 @@ def generar_pdf_inventario(inventario, encargado_camion=None) -> bytes:
         filas.append([
             Paragraph(str(i),               td_num),
             Paragraph(d.material.matricula, td_style),
-            Paragraph(d.material.descripcion, td_style),
+            Paragraph(para_pdf(d.material.matricula, d.material.descripcion),
+                      td_style),
             Paragraph(_cantidad(d.cantidad_teorica), td_num),
             Paragraph(_cantidad(d.cantidad_fisica),  td_num),
             Paragraph(dif_str,                 td_dif),

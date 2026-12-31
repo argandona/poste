@@ -331,6 +331,8 @@ def matriz_excel(camion):
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
 
+    from .colores_conectores import para_excel
+
     pestanas = matriz(camion)
     colores = {ENTRA: 'C6EFCE', SALE: 'F8CBAD', INFO: 'DDDDDD'}
     gris = PatternFill('solid', fgColor='DDDDDD')
@@ -408,7 +410,8 @@ def matriz_excel(camion):
         claves = ['entra', 'sale', 'calculado'] + (['cierre', 'diferencia'] if cierre else [])
         for r, f in enumerate(filas, start=7):
             ws.cell(r, 1, f['matricula'])
-            ws.cell(r, 2, f['descripcion'])
+            celda = ws.cell(r, 2)
+            celda.value = para_excel(f['matricula'], f['descripcion'], celda.font)
             ws.cell(r, 3, n(f['inicial'])).border = borde
             for i, c in enumerate(f['celdas']):
                 if c:
@@ -431,6 +434,7 @@ def matriz_excel(camion):
     wk = wb.create_sheet('Movimientos')
     wk.append(['Fecha', 'Movimiento', 'Documento', 'Responsable', 'Matrícula',
                'Material', 'Cantidad', 'Saldo después'])
+    fuente = wk['A1'].font
     for celda in wk[1]:
         celda.font = negrita
         celda.fill = gris
@@ -448,7 +452,8 @@ def matriz_excel(camion):
                 saldo[mid] += c
                 mat = materiales[mid]
                 wk.append([m.fecha, m.tipo, m.documento, m.responsable, mat.matricula,
-                           mat.descripcion, n(c), n(saldo[mid])])
+                           para_excel(mat.matricula, mat.descripcion, fuente),
+                           n(c), n(saldo[mid])])
         if periodo.cierre == INVENTARIO:
             inv = periodo.inventario
             for mid, contado in sorted(periodo.contado.items(),
@@ -458,7 +463,8 @@ def matriz_excel(camion):
                 if ajuste:
                     mat = materiales[mid]
                     wk.append([inv.fecha, 'Inventario', f'N° {inv.pk} (contado − calculado)',
-                               inv.usuario.nombre, mat.matricula, mat.descripcion,
+                               inv.usuario.nombre, mat.matricula,
+                               para_excel(mat.matricula, mat.descripcion, fuente),
                                n(ajuste), n(contado)])
     for i, ancho in enumerate([11, 16, 30, 24, 12, 38, 10, 13], 1):
         wk.column_dimensions[get_column_letter(i)].width = ancho
